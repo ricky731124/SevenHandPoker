@@ -36,6 +36,8 @@ export interface PlayerPresence {
   specials?: string[]
   /** account uid — lets the opponent load this player's public name-card (#5). */
   uid?: string | null
+  /** 展示中的成就(對戰開場顯示)。2026-12 起寫入;舊版沒有。 */
+  ach?: { id: string; tier: number }[]
 }
 
 /**
@@ -280,12 +282,13 @@ export function roomLink(code: string): string {
 export async function setPlayerMeta(
   code: string,
   role: Role,
-  meta: { name: string | null; avatarId: string; specials?: string[]; uid?: string | null },
+  meta: { name: string | null; avatarId: string; specials?: string[]; uid?: string | null; ach?: { id: string; tier: number }[] },
 ): Promise<void> {
   try {
     const patch: Record<string, unknown> = { name: meta.name, avatarId: meta.avatarId }
     if (meta.specials) patch.specials = meta.specials // RTDB rejects undefined — include only when known
     if (meta.uid) patch.uid = meta.uid
+    if (meta.ach) patch.ach = meta.ach.length ? meta.ach : null // 空陣列 = 清掉
     await update(ref(getDb(), `rooms/${code}/players/${role}`), patch)
   } catch {
     /* best-effort */

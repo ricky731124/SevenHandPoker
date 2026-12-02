@@ -85,6 +85,7 @@
   flex: 1;
 }
 .pz__tab {
+  position: relative; /* 成就頁籤的紅點(.pz__tab-dot,AchievementsTab.css) */
   flex: 1;
   padding: 8px 6px;
   border-radius: var(--r-sm);
@@ -105,26 +106,6 @@
 .pz__tab--locked {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-/* Achievements list: desktop 1-per-row; short (landscape-phone) viewport 2-per-row. */
-.pz-ach-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-  margin-top: -8px; /* tighten the gap under the frozen 已解鎖/已展示 header */
-}
-.pz-ach-row {
-  padding: 10px 16px;
-}
-@container app (max-height: 540px) {
-  .pz-ach-list {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .pz-ach-row {
-    padding: 7px 11px;
-  }
 }
 
 .pz-hint {
@@ -298,4 +279,23 @@
   color: var(--parch-muted);
   padding: 30px 0;
   width: 100%;
+}
+
+/* 紅點:新拿到、還沒點過的特殊卡 / 頭像(2026-12-02,state/dots.ts) */
+.pz-newwrap {
+  position: relative;
+  display: inline-flex;
+}
+.pz-new-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #e5322d;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 2;
 }

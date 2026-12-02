@@ -1,8 +1,9 @@
 import type { PlayerId } from '../../game/state'
 import { useGameStore } from '../../state/gameStore'
 import { useNetStore } from '../../state/netStore'
-import { usePlatformStore } from '../../state/platformStore'
+import { usePlatformStore, showcaseOf } from '../../state/platformStore'
 import { useCampaignStore } from '../../state/campaignStore'
+import { BOT_BY_ID } from '../../game/bots'
 import { AVATARS } from '../components/PlayerAvatar'
 
 /**
@@ -16,6 +17,8 @@ import { AVATARS } from '../components/PlayerAvatar'
 export interface Seat {
   name: string
   avatarId: string
+  /** 展示中的成就(最多 3 個,對戰開場顯示在名字下面)。沒有就不顯示。 */
+  ach?: { id: string; tier: number }[]
 }
 
 const roleDefaultAvatar = (pid: PlayerId) => (pid === 'p1' ? 'cat' : 'bird')
@@ -35,9 +38,10 @@ export default function useSeats(): { p1: Seat; p2: Seat } {
 
   const foePid: PlayerId = me === 'p1' ? 'p2' : 'p1'
 
+  const selfAch = showcaseOf(profile)
   const selfSeat: Seat = displayName
-    ? { name: displayName, avatarId: profile?.equipped?.avatar || 'cat' }
-    : { name: 'guest', avatarId: roleDefaultAvatar(me) }
+    ? { name: displayName, avatarId: profile?.equipped?.avatar || 'cat', ach: selfAch }
+    : { name: 'guest', avatarId: roleDefaultAvatar(me), ach: selfAch }
 
   let foeSeat: Seat
   if (!online) {
@@ -48,16 +52,19 @@ export default function useSeats(): { p1: Seat; p2: Seat } {
       foeSeat = { name: av?.name ?? campStage.name, avatarId: campStage.bossAvatar }
     } else if (casualFoe) {
       // 自由匹配 bot dressed as a matched player (fake name + a boss portrait).
-      foeSeat = { name: casualFoe.name, avatarId: casualFoe.avatarId }
+      // 展示徽章用 persona 的門面資料(跟名片一致)。
+      const persona = casualFoe.botId ? BOT_BY_ID[casualFoe.botId] : undefined
+      foeSeat = { name: casualFoe.name, avatarId: casualFoe.avatarId, ach: persona?.achievements }
     } else {
       foeSeat = { name: '電腦', avatarId: 'bird' } // single-player AI
     }
   } else {
     const foeRole = online.role === 'host' ? 'guest' : 'host'
-    const meta = room?.players?.[foeRole] as { name?: string; avatarId?: string } | undefined
+    const meta = room?.players?.[foeRole]
     foeSeat = {
       name: meta?.name || 'guest',
       avatarId: meta?.avatarId || roleDefaultAvatar(foePid),
+      ach: Array.isArray(meta?.ach) ? meta.ach : undefined, // 舊版 client 不寫這欄 → 不顯示
     }
   }
 

@@ -59,6 +59,24 @@ export interface Profile {
     pvpWin1?: boolean
     pvpWin2?: boolean
     pvpDiamonds?: number
+    /** 訪客完成的任務只記不發 → true = 這些旗標還沒發鑽(註冊後補發當天的份)。 */
+    guest?: boolean
+  }
+  /**
+   * 紅點「看過了」紀錄(2026-12-02)。init 前(舊帳號第一次載入)會把現有的全部當看過。
+   *  cards / avatars:看過的特殊卡 / 頭像;ach:訪客看過的成就階數(famId → tier);announce:看過的最新公告日期;
+   *  shop:看過的商城商品簽名;daily:`${date}:${看過時已完成數}`(訪客)。
+   */
+  seen: {
+    init: boolean
+    cards: Record<string, true>
+    avatars: Record<string, true>
+    ach: Record<string, number>
+    announce: string
+    shop: string
+    daily: string
+    /** 上次打開主線地圖時已開放的小關數(主線紅點:開新關且之前的都過完才亮)。0 = 還沒記。 */
+    campaign: number
   }
   unlocked: {
     specialCards: Record<string, true>
@@ -69,6 +87,10 @@ export interface Profile {
   /** fireCards:限定房「火力全開」上次帶的 5 張(跟特殊房的 specialCards 分開存,LIMITED-ROOM-SPEC §6) */
   equipped: { avatar: string; achievements: string[]; specialCards: string[]; fireCards?: string[] }
   stats: Record<string, number>
+  /** 成就達成時間:achAt[famId][tier] = ms(2026-12 前達成的沒有 → 顯示「早期達成」)。 */
+  achAt: Record<string, Record<string, number>>
+  /** 成就獎勵已領到第幾階:achClaimed[famId] = tier。 */
+  achClaimed: Record<string, number>
 }
 
 let _db: Database | null = null
@@ -129,6 +151,17 @@ function normalize(raw: any): Profile {
       match: !!raw?.daily?.match,
       pvpWin1: !!raw?.daily?.pvpWin1,
       pvpWin2: !!raw?.daily?.pvpWin2,
+      guest: !!raw?.daily?.guest,
+    },
+    seen: {
+      init: !!raw?.seen?.init,
+      cards: raw?.seen?.cards ?? {},
+      avatars: raw?.seen?.avatars ?? {},
+      ach: typeof raw?.seen?.ach === 'object' && raw.seen.ach ? raw.seen.ach : {},
+      announce: raw?.seen?.announce ?? '',
+      shop: raw?.seen?.shop ?? '',
+      daily: raw?.seen?.daily ?? '',
+      campaign: raw?.seen?.campaign ?? 0,
     },
     unlocked: {
       specialCards: raw?.unlocked?.specialCards ?? {},
@@ -143,6 +176,8 @@ function normalize(raw: any): Profile {
       fireCards: raw?.equipped?.fireCards ?? [],
     },
     stats: raw?.stats ?? {},
+    achAt: raw?.achAt ?? {},
+    achClaimed: raw?.achClaimed ?? {},
   }
 }
 
@@ -323,6 +358,7 @@ export async function grantPvpReward(uid: string, amount: number, date: string, 
  * write the full day's task flags (so a new day is reset consistently — the caller
  * computes the flags). Replaces the old per-win grantPvpReward.
  */
+// 注意:不清 daily/guest —— 訪客時完成的那幾項靠 payGuestDaily 補發(載入時就跑,早於任何對局)
 export async function grantDailyReward(
   uid: string,
   amount: number,
@@ -339,6 +375,46 @@ export async function grantDailyReward(
   patch['daily/pvpWin1'] = !!daily.pvpWin1
   patch['daily/pvpWin2'] = !!daily.pvpWin2
   await update(ref(db(), `users/${uid}`), patch)
+}
+
+/** 紅點「看過了」:patch 的 key 是 seen 底下的路徑(例:`cards/swap`、`announce`)。 */
+export async function markSeen(uid: string, patch: Record<string, unknown>): Promise<void> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(patch)) out[`seen/${k}`] = v
+  await update(ref(db(), `users/${uid}`), out)
+}
+
+/** 訪客的每日任務:只記完成旗標、不發鑽(guest = true 等註冊後補發)。 */
+export async function recordGuestDaily(
+  uid: string,
+  daily: { date: string; signin?: boolean; match?: boolean; pvpWin1?: boolean; pvpWin2?: boolean },
+): Promise<void> {
+  await update(ref(db(), `users/${uid}`), {
+    'daily/date': daily.date,
+    'daily/signin': !!daily.signin,
+    'daily/match': !!daily.match,
+    'daily/pvpWin1': !!daily.pvpWin1,
+    'daily/pvpWin2': !!daily.pvpWin2,
+    'daily/guest': true,
+  })
+}
+
+/**
+ * 註冊後補發「今天」訪客時完成的每日任務。先用 transaction 搶下 guest 旗標(多分頁只會發一次),
+ * 搶到才加鑽石。回傳發了幾個任務(0 = 沒有要補的)。
+ */
+export async function payGuestDaily(uid: string, today: string, perTask: number): Promise<number> {
+  let n = 0
+  const res = await runTransaction(ref(db(), `users/${uid}/daily`), (cur) => {
+    if (!cur?.guest) return // 沒有要補的 → 放棄
+    // 不是今天的(訪客昨天做的、今天才註冊)→ 不補,只清旗標(免得之後被當成今天的再發一次)
+    n = cur.date === today ? ['signin', 'match', 'pvpWin1', 'pvpWin2'].filter((k) => !!cur[k]).length : 0
+    cur.guest = null
+    return cur
+  })
+  if (!res.committed || n === 0) return 0
+  await update(ref(db(), `users/${uid}`), { diamonds: increment(n * perTask), 'stats/diamondsEarned': increment(n * perTask) })
+  return n
 }
 
 /** Backfill the lifetime-diamonds tally (absolute set). Used once per account to
@@ -368,9 +444,41 @@ export async function writeMatchRecord(
   uid: string,
   stats: Record<string, number>,
   achievements: Record<string, number>,
+  /** 這次新解鎖的達成時間 `${famId}/${tier}` → ms(achievements.unlockTimes) */
+  achAt: Record<string, number> = {},
 ): Promise<void> {
   const patch: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(stats)) patch[`stats/${k}`] = v
   for (const [k, v] of Object.entries(achievements)) patch[`unlocked/achievements/${k}`] = v
+  for (const [k, v] of Object.entries(achAt)) patch[`achAt/${k}`] = v
   await update(ref(db(), `users/${uid}`), patch)
+}
+
+/**
+ * 領取成就獎勵(冪等):transaction 鎖 achClaimed,只有真的推進「已領階數」的部分才算錢,
+ * 兩個分頁同時按也不會重複發。`targets` = 每個成就要領到第幾階;`rewardOf` 算 from→to 的獎勵。
+ * 成功後才加鑽石 + 積鑽達人累計。回傳實際發出的鑽石數(0 = 沒有可領 / 已被領走)。
+ */
+export async function claimAchievementRewards(
+  uid: string,
+  targets: { id: string; to: number }[],
+  rewardOf: (id: string, from: number, to: number) => number,
+): Promise<number> {
+  let paid = 0
+  const res = await runTransaction(ref(db(), `users/${uid}/achClaimed`), (cur: Record<string, number> | null) => {
+    const next: Record<string, number> = { ...(cur ?? {}) }
+    paid = 0
+    for (const t of targets) {
+      const from = next[t.id] ?? 0
+      if (t.to > from) {
+        paid += rewardOf(t.id, from, t.to)
+        next[t.id] = t.to
+      }
+    }
+    if (paid <= 0) return undefined // 沒東西可領 → abort
+    return next
+  })
+  if (!res.committed || paid <= 0) return 0
+  await update(ref(db(), `users/${uid}`), { diamonds: increment(paid), 'stats/diamondsEarned': increment(paid) })
+  return paid
 }

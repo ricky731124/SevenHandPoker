@@ -60,6 +60,10 @@ interface AppState {
   /** Show the "register to keep your progress" prompt (set on a campaign clear
    *  while still anonymous; #9). */
   upgradePrompt: boolean
+  /** 註冊提示的內文(null = 預設的過關版)。 */
+  upgradeMsg: string | null
+  /** 從某個個人化頁籤(例:成就)叫出註冊 → 註冊成功或取消後回到這個頁籤;null = 留在主畫面。 */
+  authReturnTab: string | null
   /** AccountButton opens the register form when it sees this on the menu. */
   wantRegister: boolean
   /** AccountButton fires Google login when it sees this on the menu (from the
@@ -85,8 +89,10 @@ interface AppState {
   closeReplay: () => void
   setPendingRoom: (code: string | null, type?: 'normal' | 'special' | null, time?: number | null) => void
   updateSettings: (patch: Partial<Settings>) => void
-  askUpgrade: () => void
+  askUpgrade: (opts?: { msg?: string; returnTab?: string }) => void
   dismissUpgrade: () => void
+  /** 註冊流程結束(成功或取消)→ 有 authReturnTab 就回到那個個人化頁籤。 */
+  returnAfterAuth: () => void
   /** From the upgrade prompt's 遊戲帳號註冊: go to the menu and flag the register form. */
   requestRegister: () => void
   clearRegister: () => void
@@ -115,6 +121,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   pendingRoomType: null,
   pendingRoomTime: null,
   upgradePrompt: false,
+  upgradeMsg: null,
+  authReturnTab: null,
   wantRegister: false,
   wantGoogle: false,
   wantDaily: false,
@@ -131,8 +139,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   closeReplay: () => set({ replayData: null }),
   setPendingRoom: (code, type = null, time = null) =>
     set({ pendingRoom: code, pendingRoomType: type, pendingRoomTime: time }),
-  askUpgrade: () => set({ upgradePrompt: true }),
-  dismissUpgrade: () => set({ upgradePrompt: false }),
+  askUpgrade: (opts) => set({ upgradePrompt: true, upgradeMsg: opts?.msg ?? null, authReturnTab: opts?.returnTab ?? null }),
+  // 在提示框直接取消 → 沒離開原畫面,清掉回程
+  dismissUpgrade: () => set({ upgradePrompt: false, upgradeMsg: null, authReturnTab: null }),
+  returnAfterAuth: () => {
+    const tab = get().authReturnTab
+    if (tab) set({ authReturnTab: null, personalizeTab: tab, screen: 'personalize' })
+  },
   requestRegister: () => set({ upgradePrompt: false, wantRegister: true, screen: 'menu' }),
   clearRegister: () => set({ wantRegister: false }),
   requestGoogle: () => set({ upgradePrompt: false, wantGoogle: true, screen: 'menu' }),

@@ -2,6 +2,7 @@ import type { PlayerId, WinReason } from '../../../game/state'
 import type { PvpReward } from '../../../state/platformStore'
 import Modal from '../Modal'
 import Button from '../Button'
+import NearGoalLine from './NearGoalLine'
 
 const REASON: Record<WinReason, string> = {
   coins4: '取得 4 枚金幣',
@@ -75,6 +76,7 @@ export default function EndModal({
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--parch-muted)' }}>今日 {reward.count}/2</span>
           </p>
         ))}
+      <NearGoalLine />
       {waiting ? (
         <p style={{ textAlign: 'center', color: '#1f9d57', fontWeight: 800 }}>等待對手同意再玩一場…</p>
       ) : foeWantsRematch ? (

@@ -78,3 +78,27 @@
   color: var(--parch-muted, #8a6a42);
   text-align: left;
 }
+/* 訪客:完成了但還沒發(註冊後補發)→ 淡藍字;底下註冊領取鈕(跟成就頁訪客鈕同色系) */
+.dt-row--guest .dt-row__status {
+  color: #3c5f96;
+}
+.dt-register {
+  margin: 12px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid #5b7fb8;
+  background: linear-gradient(#f4f8ff, #d9e6fa);
+  color: #2c4a7a;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(44, 74, 122, 0.35);
+}
+.dt-register:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}

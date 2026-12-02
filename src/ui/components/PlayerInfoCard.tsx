@@ -119,7 +119,7 @@ export default function PlayerInfoCard({
                 {achievements.length > 0 ? (
                   achievements.map((a, i) => {
                     const fam = getAchievement(a.id)
-                    return fam ? <Badge key={`${a.id}:${a.tier}:${i}`} icon={fam.icon} tier={a.tier as AchTier} size={52} /> : null
+                    return fam ? <Badge key={`${a.id}:${a.tier}:${i}`} icon={fam.icon} tier={a.tier as AchTier} hidden={!!fam.hidden} size={52} /> : null
                   })
                 ) : (
                   <span className="pic__muted">無</span>

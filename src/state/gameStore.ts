@@ -47,8 +47,11 @@ import { fireChooseSpecial, fireLearn, fireLoadout, suitPlayCheck, type FireDeci
 import { defaultLimitedBrain } from '../game/limitedAI'
 import { useToastStore } from './toastStore'
 import { usePlatformStore } from './platformStore'
+import { useNetStore } from './netStore'
 import { useAchievementStore } from './achievementStore'
-import { matchHandTypeCounts, handTypeOf, isSfDuel, countsInLimited } from '../game/achievements'
+import { matchHandTypeCounts, handTypeOf, isSfDuel, countsInLimited, statKeyCountsInLimited } from '../game/achievements'
+import { isRoyalFlush } from '../game/achRules'
+import { noteSpecial, observeEngine } from './achTracker'
 import { sfx } from '../audio/sfx'
 
 /**
@@ -56,9 +59,13 @@ import { sfx } from '../audio/sfx'
  * pvp bucket; 自由對戰電腦 + 主線 boss → solo. Fire-and-forget (never blocks UI).
  * 牌型成就在送出當下即時判定(reportHandPlayed),不在這裡。
  */
-function recordMatchStat(online: boolean, won: boolean): void {
-  void usePlatformStore.getState().recordMatchResult(online ? 'pvp' : 'solo', won)
+function recordMatchStat(online: boolean, won: boolean, quick = online): void {
+  // online=true 在這裡只會是自由匹配的人機局(casualFoe)→ 算快速配對;自己中離傳 quick=false
+  void usePlatformStore.getState().recordMatchResult(online ? 'pvp' : 'solo', won, { quick })
 }
+
+/** 這間線上房是不是「快速配對」配到的(朋友房 / 舊房 = false)→ 新手成就「以牌會友」。 */
+const isQuickRoom = (): boolean => useNetStore.getState().room?.origin === 'match'
 
 /** Settle an ONLINE match's result exactly once per room code (#8). Returns false
  *  if this session was already tallied (a flaky reconnect must never double-count).
@@ -67,7 +74,7 @@ function settleOnlineResult(code: string, won: boolean): boolean {
   if (isMatchSettled(code)) return false
   markMatchSettled(code)
   clearOpenMatch()
-  void usePlatformStore.getState().recordMatchResult('pvp', won)
+  void usePlatformStore.getState().recordMatchResult('pvp', won, { quick: isQuickRoom() })
   return true
 }
 
@@ -256,11 +263,26 @@ function persistLocalMatch(s: GameStore): void {
  */
 function reportPickHandType(state: GameState, me: PlayerId, pileIds: string[]): void {
   const pile = state.hands[me].filter((c) => pileIds.includes(c.id))
+  // 皇家禮炮(隱藏):送出同花大順當下就判。限定房不算。
+  if (isRoyalFlush(pile) && (!state.mode || countsInLimited('royalFlush'))) void usePlatformStore.getState().reportAchEvents(['royalFlush'])
   const metric = handTypeOf(pile)
   if (!metric) return
   if (state.mode && !countsInLimited(metric)) return // 限定房牌型成就不算(LIMITED-ROOM-SPEC §10)
   const count = matchHandTypeCounts(state, me)[metric] + 1 // prior placed + this send
   void usePlatformStore.getState().reportHandPlayed(metric, count)
+}
+
+/**
+ * 第三階段成就:看 engine 變化(回放 / 觀戰不算),有事件(天降甘霖 / 洞燭先機 / 幸運777)就回報。
+ * 平常由檔尾的 subscribe 觸發;guest 結算前也先呼叫一次(applyGuestView 是先結算才 set engine)。
+ * 同一個 engine 物件重複餵不會重算。
+ */
+function achObserve(engine: GameState | null, me: PlayerId): void {
+  if (!engine) return
+  const st = useGameStore.getState()
+  if (st.replay || st.spectate) return
+  const keys = observeEngine(engine, me).filter((k) => !engine.mode || statKeyCountsInLimited(k))
+  if (keys.length) void usePlatformStore.getState().reportAchEvents(keys)
 }
 
 /** On a fresh showdown, if it's 同花順 vs 同花順 (both piles revealed), tally the
@@ -1163,6 +1185,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       reportShowdownDuel(engine) // 同花順 vs 同花順 → 狹路相逢
     }
     if (endOpen && !prev.endOpen) {
+      achObserve(engine, prev.me) // 結算前先讓成就追蹤看到結束的盤面(下面才 set engine)
       const won = engine.winner === prev.me
       won ? sfx.win() : sfx.lose()
       useAchievementStore.getState().hold(700) // 勝負音效先站穩,1.8s 後才放行鑽石/成就佇列
@@ -1253,7 +1276,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     markMatchSettled(online.code)
     clearOpenMatch()
-    void usePlatformStore.getState().recordMatchResult('pvp', iWon)
+    // 「完成快速配對」:對手中離我勝才算;我自己離開不算
+    void usePlatformStore.getState().recordMatchResult('pvp', iWon, { quick: iWon && isQuickRoom() })
     return true
   },
 
@@ -1262,7 +1286,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (status !== 'playing' || !engine || engine.phase === 'ended') return // 未發牌/已結束 → 不計
     if (casualFoe) {
       // 快速配對人機:算 pvp 敗;人機 games+1 且得勝;釋放租借。
-      recordMatchStat(true, false)
+      recordMatchStat(true, false, false) // 自己中離 → 不算「完成快速配對」
       if (casualFoe.botId) void recordBotResult(casualFoe.botId, false)
       // §6:中離手動離開 → 這場的棋譜(記到離開那步)進「我的賽事」(不進精華),winner=對手。
       _bcast?.abandon('p2')
@@ -1751,6 +1775,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     } else if (online?.role === 'guest') {
       // peek / spy online: the host holds the truth → ask it; the result comes
       // back on the private info channel (netgame → showSpecialInfo,會等演出播完才跳彈窗).
+      noteSpecial(id) // 成就:洞燭先機 / 知己知彼
       sfx.special()
       online.send({ type: 'special', card: id })
       set({
@@ -1763,6 +1788,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const cards = (id === 'peek' ? peekNextDraw(engine, me) : engine.hands[foe]).slice()
       sfx.special()
       const nextEng = applySpecial(engine, me, id)
+      if (nextEng !== engine) noteSpecial(id) // 成就:洞燭先機 / 知己知彼(火力全開擋下來的不算)
       const kind = id as 'peek' | 'spy'
       const n = Date.now()
       set({
@@ -1825,6 +1851,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const cardId = ids[0]
     if (online?.role === 'guest') {
       // host applies it and syncs the result back (hand + specialUsed).
+      noteSpecial(specialTargeting) // 成就:天降甘霖(等 host 同步回來的手牌再判)
       online.send(suitIds ? { type: 'special', card: specialTargeting, targetIds: suitIds } : { type: 'special', card: specialTargeting, targetId: cardId })
       sfx.special()
       // 本機先播演出:花色卡變成什麼是確定的;偷天換日抽到哪張要等 host 同步(after 留空,演出最後揭曉真牌)
@@ -1846,6 +1873,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rec = def?.suit ? null : recordingRng()
     const next = applySpecial(engine, me, specialTargeting, { targetId: cardId, targetIds: suitIds, rng: rec?.rng })
     if (next === engine) return // illegal target → ignore
+    noteSpecial(specialTargeting) // 成就:天降甘霖(下面 set engine 時 subscribe 比對換牌前後)
     sfx.special()
     get().recordMove(suitMove(me, specialTargeting, suitIds, cardId, rec?.out))
     // Swap removes the target and draws a new card → drop the now-gone card from
@@ -2027,6 +2055,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 }))
+
+// 第三階段成就:所有改 engine 的路徑(applyEngine / applyGuestView / 特殊卡直接 set / netgame 房主代對手)
+// 都會經過這裡 → 一個地方看就好,不用每條路各掛一次。
+useGameStore.subscribe((s, prev) => {
+  if (s.engine && s.engine !== prev.engine) achObserve(s.engine, s.me)
+})
 
 if (import.meta.env.DEV && typeof window !== 'undefined') {
   ;(window as unknown as { __game: typeof useGameStore }).__game = useGameStore

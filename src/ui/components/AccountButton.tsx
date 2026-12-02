@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useNetStore } from '../../state/netStore'
 import { usePlatformStore } from '../../state/platformStore'
-import { isUsernameTaken, todayStr } from '../../platform/profile'
+import { isUsernameTaken } from '../../platform/profile'
 import { validateUsername, validatePassword, validateDisplayName, clampDisplayName, DISPLAY_NAME_HINT } from '../../platform/auth'
 import { useToastStore } from '../../state/toastStore'
 import Button, { IconShop, IconCalendar, IconMegaphone, IconFilm } from './Button'
@@ -16,6 +16,9 @@ import { isOwnerName } from '../../game/lobbyChat'
 import { avatarSrc } from './PlayerAvatar'
 import Diamond from './game/Diamond'
 import { sfx } from '../../audio/sfx'
+import { ANNOUNCEMENTS, LATEST_ANNOUNCE } from '../announcements'
+import { SHOP_SIG } from '../../state/dots'
+import { useDots } from '../hooks/useDots'
 import './AccountButton.css'
 
 /**
@@ -44,31 +47,7 @@ function remember(name: string) {
 
 type Dialog = null | 'gate' | 'register' | 'login' | 'chooseName'
 
-/**
- * 公告內容(手風琴)。日期項目愈新放愈上面;進來預設展開第 0 筆,點另一筆會關掉
- * 前一筆(開一關一)。「特別感謝」不在此陣列 — 它固定展開在最下方(見 render)。
- * 維護方式:每次上版在最上面加一筆 { date, items },舊的(約保留一個月)手動刪。
- */
-const ANNOUNCEMENTS: { date: string; items: string[] }[] = [
-  { date: '11 / 10', items: ['增加開場頁', '優化開場頁動畫與設定', '幫部份 boss 整型'] },
-  { date: '11 / 9', items: ['處理假橫向，優化各裝置遊玩體驗'] },
-  { date: '11 / 4', items: ['優化電腦出牌邏輯'] },
-  { date: '11 / 2', items: ['強化部份狗都不想用的特殊卡', '調整電腦強度', '增加配對等待劇場'] },
-  { date: '11 / 1', items: ['新增限定房玩法「火力全開」', '難度調整', '新增限定房輪值表'] },
-  { date: '10 / 30', items: ['新增限定房玩法「撲朔迷離」', '難度調整'] },
-  { date: '10 / 29', items: ['新增限定房玩法「空城計」', '難度調整'] },
-  { date: '10 / 27', items: ['新增限定房玩法「百鬼夜行」', '難度調整'] },
-  { date: '10 / 26', items: ['新增舊特殊卡特效', '強化特殊卡規則'] },
-  { date: '10 / 23', items: ['優化章節大地圖', '增加大地圖過關動畫'] },
-  { date: '10 / 16', items: ['新增 boss「依粿」', '新增主線第 9 關「合法的流氓」', '新增特殊卡「死神之眼」', '主線改成章節大地圖'] },
-  { date: '10 / 15', items: ['效能優化、快取'] },
-  { date: '10 / 14', items: ['新增 boss「啄木鳥」', '新增主線第 8 關「沒事就小啄一下」', '新增特殊卡「爆破」'] },
-  { date: '10 / 13', items: ['新增 boss「柴柴」', '新增主線第 7 關「不可以色色」', '新增特殊卡「強迫更新」'] },
-  { date: '10 / 10', items: ['優化聊天室', '新增免費貼圖'] },
-  { date: '10 / 6', items: ['效能優化、圖片瘦身'] },
-  { date: '9 / 27', items: ['聊天室、對戰點頭像開啟玩家資訊卡'] },
-  { date: '9 / 22', items: ['新增聊天室', '主持人判定、交接相關邏輯'] },
-]
+// 公告內容搬到 ../announcements.ts(紅點也要讀最新日期)
 
 function doJoin(code: string) {
   void usePlatformStore.getState().ensureAccount()
@@ -99,10 +78,11 @@ export default function AccountButton() {
   // the profile subscription (using username here caused the gate to flash for
   // already-logged-in users on a deep-link).
   const registered = !!uid && !isAnonymous
-  // 每日簽到還沒領 → 每日任務按鈕右上角紅點(2026-11-12 使用者:常忘了點)。其他三項打完自動發,不用提醒。
-  const daily = usePlatformStore((s) => s.profile?.daily)
-  const hasProfile = usePlatformStore((s) => !!s.profile)
-  const signinPending = registered && hasProfile && !(daily?.date === todayStr() && daily?.signin)
+  // 紅點(state/dots.ts):每日任務 = 註冊玩家今天還沒簽到 / 訪客今天還沒看過或又完成新任務;
+  // 公告 = 最新一筆沒看過;商城 = 上新了。
+  const dots = useDots()
+  const markSeen = usePlatformStore((s) => s.markSeen)
+  const markDailySeen = usePlatformStore((s) => s.markDailySeen)
 
   const [dialog, setDialog] = useState<Dialog>(null)
   const [shopOpen, setShopOpen] = useState(false)
@@ -156,6 +136,10 @@ export default function AccountButton() {
   useEffect(() => { if (wantDaily) { setDailyOpen(true); useAppStore.getState().clearDaily() } }, [wantDaily])
   useEffect(() => { if (wantReplays) { setHighlightsOpen(true); useAppStore.getState().clearReplays() } }, [wantReplays])
   useEffect(() => { if (wantShop) { setShopOpen(true); useAppStore.getState().clearShop() } }, [wantShop])
+  // 打開商城(按鈕或聊天 CTA)→ 商城紅點消失
+  useEffect(() => { if (shopOpen && dots.shop) markSeen({ shop: SHOP_SIG }) }, [shopOpen, dots.shop, markSeen])
+  // 聊天 CTA 開每日任務也算看過
+  useEffect(() => { if (dailyOpen) markDailySeen() }, [dailyOpen, markDailySeen])
 
   const onboard = () => {
     try {
@@ -172,8 +156,19 @@ export default function AccountButton() {
     const pr = useAppStore.getState().pendingRoom
     if (pr) setConfirmCode(pr) // identity resolved → now confirm the join
     setJoinFlow(false)
+    useAppStore.getState().returnAfterAuth() // 從成就頁來的 → 註冊完回成就頁
   }
-  const closeForm = () => (fromGate ? setDialog('gate') : setDialog(null))
+  const closeForm = () => {
+    if (fromGate) return setDialog('gate')
+    setDialog(null)
+    useAppStore.getState().returnAfterAuth() // 從成就頁來、註冊表單按返回 → 回成就頁(仍是訪客)
+  }
+
+  // 保護:已是註冊帳號卻沒有顯示名稱(取名視窗途中重整 / 關 App、或 Google 很慢才成功時
+  // 已離開主畫面)→ 回到主畫面就再請他取名。取名視窗本身是鎖住的,不能略過。
+  const profileNameless = usePlatformStore(
+    (s) => !!s.profile && !s.profile.isAnonymous && !(s.profile.displayName || s.profile.username),
+  )
 
   // Google sign-in: no password to remember. First-timers then pick a display
   // name (chooseName); returning users go straight in.
@@ -203,6 +198,7 @@ export default function AccountButton() {
         recovered = true
         setGBusy(false)
         useToastStore.getState().show('已取消登入')
+        useAppStore.getState().returnAfterAuth() // 從成就頁來的 → 回成就頁(仍是訪客)
       }, 3000)
     }
     const onVisible = () => {
@@ -229,13 +225,21 @@ export default function AccountButton() {
       if (!recovered) {
         setGBusy(false)
         if (res.error) useToastStore.getState().show(res.error)
+        useAppStore.getState().returnAfterAuth()
       }
     } catch {
       done = true
       cleanup()
-      if (!recovered) setGBusy(false)
+      if (!recovered) {
+        setGBusy(false)
+        useAppStore.getState().returnAfterAuth()
+      }
     }
   }
+
+  useEffect(() => {
+    if (profileNameless && dialog === null && !gBusy) setDialog('chooseName')
+  }, [profileNameless, dialog, gBusy])
 
   // From the upgrade prompt's 使用 Google 登入 (routed via the menu): fire Google.
   useEffect(() => {
@@ -289,7 +293,7 @@ export default function AccountButton() {
               登入 / 註冊
             </Button>
           )}
-          <Button size="sm" variant="secondary" icon={<IconMegaphone />} onClick={() => { setAnnounceIdx(0); setAnnounceOpen(true) }}>
+          <Button size="sm" variant="secondary" icon={<IconMegaphone />} dot={dots.announce} onClick={() => { setAnnounceIdx(0); setAnnounceOpen(true); if (dots.announce) markSeen({ announce: LATEST_ANNOUNCE }) }}>
             公告
           </Button>
         </div>
@@ -300,9 +304,9 @@ export default function AccountButton() {
           size="sm"
           variant="secondary"
           icon={<IconCalendar />}
-          dot={signinPending}
+          dot={dots.daily}
           onClick={() => {
-            void claimDailySignin()
+            void claimDailySignin() // 訪客「看過了」由 dailyOpen 的 effect 記
             setDailyOpen(true)
           }}
         >
@@ -337,7 +341,7 @@ export default function AccountButton() {
         >
           ?
         </button>
-        <Button size="sm" variant="secondary" icon={<IconShop />} onClick={() => setShopOpen(true)}>
+        <Button size="sm" variant="secondary" icon={<IconShop />} dot={dots.shop} onClick={() => setShopOpen(true)}>
           商城
         </Button>
         {registered && (
@@ -671,7 +675,7 @@ function ChooseNameForm({ open, onDone }: { open: boolean; onDone: () => void })
 
   return (
     <Modal open={open} locked title="取一個顯示名稱" width={360} panelClass="modal__panel--auth">
-      <p className="acct-note">Google 登入成功！取一個遊戲內顯示名稱（{DISPLAY_NAME_HINT}，中英數皆可）。</p>
+      <p className="acct-note">註冊成功！取一個遊戲內顯示名稱（{DISPLAY_NAME_HINT}，中英數皆可）。</p>
       <label className="acct-field">
         <span>顯示名稱</span>
         <input

@@ -4,7 +4,7 @@ import { useAppStore } from '../../state/appStore'
 import { DEATH_EYE_FX_MS, EXPLODE_FX_MS, REFRESH_SELF_LOCKED, cardFxMs, useGameStore } from '../../state/gameStore'
 import { useToastStore } from '../../state/toastStore'
 import { useNetStore } from '../../state/netStore'
-import { usePlatformStore } from '../../state/platformStore'
+import { usePlatformStore, showcaseOf } from '../../state/platformStore'
 import { attachOnline } from '../../net/netgame'
 import { setPlayerMeta } from '../../net/room'
 import { aiPick, aiPlace } from '../../game/ai'
@@ -133,6 +133,8 @@ function OnlineGame({ mode, roomId }: { mode: 'host' | 'guest'; roomId?: string 
   const myAvatar = usePlatformStore((s) => s.profile?.equipped?.avatar)
   const myUnlockedSpecials = usePlatformStore((s) => s.profile?.unlocked?.specialCards)
   const myUid = usePlatformStore((s) => s.uid)
+  // 展示中的成就(對手開場 VsIntro 顯示)。用字串當依賴,profile 其他欄位變動不會重寫。
+  const myAchKey = usePlatformStore((s) => JSON.stringify(showcaseOf(s.profile)))
   useEffect(() => {
     if (netPhase === 'connected' && code) attachOnline(code, mode)
   }, [netPhase, code, mode])
@@ -141,12 +143,12 @@ function OnlineGame({ mode, roomId }: { mode: 'host' | 'guest'; roomId?: string 
   useEffect(() => {
     if (netPhase !== 'connected' || !code) return
     const specials = username === 'ricky' ? ALL_SPECIAL_CARD_IDS : Object.keys(myUnlockedSpecials ?? { swap: true })
-    const base = { specials, uid: myUid }
+    const base = { specials, uid: myUid, ach: JSON.parse(myAchKey) as { id: string; tier: number }[] }
     const meta = displayName
       ? { name: displayName, avatarId: myAvatar || 'cat', ...base }
       : { name: 'guest', avatarId: mode === 'host' ? 'cat' : 'bird', ...base }
     void setPlayerMeta(code, mode, meta)
-  }, [netPhase, code, mode, username, displayName, myAvatar, myUnlockedSpecials, myUid])
+  }, [netPhase, code, mode, username, displayName, myAvatar, myUnlockedSpecials, myUid, myAchKey])
   // #8:不再於 pagehide 立即記敗(重整/切分頁/短暫斷線都會觸發 pagehide → 會誤記)。
   // 改由「開打即寫 openMatch 標記,下次開 app 若回不到同一房才補記一敗」處理(見 net/room
   // + tryReconnect / reconcileAbandonedMatch),對手那邊仍靠斷線 90 秒判定照常記勝。

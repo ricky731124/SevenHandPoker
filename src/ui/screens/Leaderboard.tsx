@@ -5,7 +5,7 @@ import { usePlatformStore } from '../../state/platformStore'
 import { useLeaderboardCache } from '../../state/leaderboardCache'
 import { isFirebaseConfigured } from '../../firebaseApp'
 import { type Board, type LbRow } from '../../platform/leaderboard'
-import { ACHIEVEMENTS } from '../../game/achievements'
+import { ACH_MAX_POINTS } from '../../game/achievements'
 import PlayerAvatar from '../components/PlayerAvatar'
 import PlayerInfoCard from '../components/PlayerInfoCard'
 import { sfx } from '../../audio/sfx'
@@ -20,8 +20,8 @@ const TABS: { id: Board; label: string }[] = [
   { id: 'byDiamonds', label: '積鑽達人' },
 ]
 
-// Max achievement score = every family at gold (3 tiers each).
-const ACH_MAX = ACHIEVEMENTS.length * 3
+// Max achievement score = 每個成就最高階的加總(白金/鑽石只開給部分成就,隱藏成就 1 分)。
+const ACH_MAX = ACH_MAX_POINTS
 
 /** Format a board's score for display. */
 function scoreLabel(board: Board, row: LbRow): string {

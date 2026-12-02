@@ -6,6 +6,7 @@ import Modal from '../Modal'
 import Button from '../Button'
 import Diamond from './Diamond'
 import SeriesTrack from './SeriesTrack'
+import NearGoalLine from './NearGoalLine'
 import type { PlayerId } from '../../../game/state'
 
 /**
@@ -54,6 +55,7 @@ export default function CampaignEndModal({ open, winner, me }: { open: boolean; 
       {outcome === 'won' && !reward && (
         <p style={{ textAlign: 'center', color: 'var(--parch-text)', opacity: 0.75 }}>重打通關，無額外獎勵</p>
       )}
+      <NearGoalLine />
 
       {outcome === 'ongoing' ? (
         <div className="confirm__actions">

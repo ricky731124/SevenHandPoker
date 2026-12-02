@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { useAppStore } from '../../state/appStore'
 import { usePlatformStore } from '../../state/platformStore'
+import { useDots } from '../hooks/useDots'
+import AchievementsTab from './AchievementsTab'
 import { useToastStore } from '../../state/toastStore'
 import { clampDisplayName } from '../../platform/auth'
 import PlayerAvatar, { AVATARS } from '../components/PlayerAvatar'
 import SpecialCard, { SpecialCardArt } from '../components/SpecialCard'
 import CardCarousel, { type CarouselSlide } from '../components/CardCarousel'
-import Badge from '../components/Badge'
 import CardBack from '../components/CardBack'
 import { SPECIAL_CARD_LIST, LOADOUT_SIZE, type SpecialCardDef } from '../../game/specialCards'
-import { ACHIEVEMENTS, TIER_NAME_ZH, tierFor, type AchMetric } from '../../game/achievements'
 import { STICKERS, stickerSrc, ownsSticker } from '../../game/stickers'
 import { sfx } from '../../audio/sfx'
 import './Panel.css'
@@ -39,7 +39,10 @@ export default function Personalize() {
   const username = usePlatformStore((s) => s.username)
   const saveLoadout = usePlatformStore((s) => s.saveLoadout)
   const saveAvatar = usePlatformStore((s) => s.saveAvatar)
-  const saveAchievements = usePlatformStore((s) => s.saveAchievements)
+  // 紅點(state/dots.ts):成就 = 註冊玩家有獎勵可領 / 訪客有沒看過的新成就;牌組 / 頭像 = 有新拿到、還沒點過的
+  const dots = useDots()
+  const markSeen = usePlatformStore((s) => s.markSeen)
+  const tabDot: Partial<Record<Tab, boolean>> = { achievements: dots.ach, cards: dots.cards.length > 0, avatar: dots.avatars.length > 0 }
   // 落點頁籤:聊天 CTA 若指定(loadout→cards / achvShow→achievements)就用它,否則預設戰績。
   const [tab, setTab] = useState<Tab>(() => (useAppStore.getState().personalizeTab as Tab) || 'stats')
 
@@ -78,6 +81,7 @@ export default function Personalize() {
                 title={t.ready ? undefined : '即將推出'}
               >
                 {t.label}
+                {tabDot[t.id] && <span className="pz__tab-dot" aria-label="有新的內容" />}
               </button>
             ))}
           </div>
@@ -90,6 +94,8 @@ export default function Personalize() {
               unlocked={profile?.unlocked.avatars ?? {}}
               allUnlocked={allUnlocked}
               onSave={saveAvatar}
+              fresh={dots.avatars}
+              onSeen={(id) => { if (dots.avatars.includes(id)) markSeen({ [`avatars/${id}`]: true }) }}
             />
           )}
           {tab === 'cards' && (
@@ -98,16 +104,12 @@ export default function Personalize() {
               unlocked={profile?.unlocked.specialCards ?? {}}
               allUnlocked={allUnlocked}
               onSave={saveLoadout}
+              fresh={dots.cards}
+              onSeen={(id) => { if (dots.cards.includes(id)) markSeen({ [`cards/${id}`]: true }) }}
             />
           )}
           {tab === 'stats' && <StatsTab stats={profile?.stats ?? {}} />}
-          {tab === 'achievements' && (
-            <AchievementsTab
-              stats={profile?.stats ?? {}}
-              equipped={profile?.equipped.achievements ?? []}
-              onSave={saveAchievements}
-            />
-          )}
+          {tab === 'achievements' && <AchievementsTab />}
           {tab === 'emoji' && <EmojiTab owned={profile?.unlocked.emojis ?? {}} allUnlocked={allUnlocked} />}
           {tab === 'settings' && <SettingsTab />}
         </div>
@@ -188,11 +190,16 @@ function AvatarTab({
   unlocked,
   allUnlocked,
   onSave,
+  fresh,
+  onSeen,
 }: {
   equipped: string
   unlocked: Record<string, true>
   allUnlocked: boolean
   onSave: (id: string) => Promise<void>
+  /** 新拿到、還沒點過的頭像(紅點) */
+  fresh: string[]
+  onSeen: (id: string) => void
 }) {
   const [showAll, setShowAll] = useState(false)
   const [popup, setPopup] = useState(-1)
@@ -200,6 +207,7 @@ function AvatarTab({
   const displayed = AVATARS.filter((a) => showAll || avail(a))
 
   const pick = (id: string) => {
+    onSeen(id)
     const a = AVATARS.find((x) => x.id === id)
     if (!a || !avail(a) || id === equipped) return
     sfx.success() // 裝備變更(頭像)
@@ -234,13 +242,14 @@ function AvatarTab({
             <TapButton
               key={a.id}
               className={`pz-av${on ? ' pz-av--on' : ''}${ok ? '' : ' pz-av--locked'}`}
-              onSingle={() => { sfx.click(); setPopup(i) }}
+              onSingle={() => { sfx.click(); onSeen(a.id); setPopup(i) }}
               onDouble={() => pick(a.id)}
               title={ok ? a.name : `${a.name}（未解鎖）`}
             >
               <PlayerAvatar avatarId={a.id} size={60} />
               <span className="pz-av__name">{a.name}</span>
               {!ok && <span className="pz-av__lock">未解鎖</span>}
+              {fresh.includes(a.id) && <span className="pz-new-dot" aria-label="新拿到" />}
             </TapButton>
           )
         })}
@@ -249,7 +258,7 @@ function AvatarTab({
         <CardCarousel
           slides={slides}
           index={popup}
-          onIndex={setPopup}
+          onIndex={(i) => { const a = displayed[i]; if (a) onSeen(a.id); setPopup(i) }}
           onClose={() => setPopup(-1)}
           onConfirm={(s) => {
             pick(s.key)
@@ -259,20 +268,6 @@ function AvatarTab({
       )}
     </>
   )
-}
-
-/** stats key for each achievement metric (see platformStore.recordMatchResult). */
-const METRIC_KEY: Record<AchMetric, string> = {
-  streak: 'pvpBestStreak',
-  games: 'pvpGames',
-  wins: 'pvpWins',
-  soloGames: 'soloGames',
-  soloWins: 'soloWins',
-  flush: 'bestFlush',
-  fullHouse: 'bestFullHouse',
-  quads: 'bestQuads',
-  straightFlush: 'bestStraightFlush',
-  sfDuel: 'sfDuel',
 }
 
 /** One column: label on top, number below (使用者:標題放上面). */
@@ -326,156 +321,6 @@ function StatsTab({ stats }: { stats: Record<string, number> }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         <StatBlock title="真人對戰" games={stats.pvpGames ?? 0} wins={stats.pvpWins ?? 0} streak={{ cur: stats.pvpStreak ?? 0, best: stats.pvpBestStreak ?? 0 }} />
         <StatBlock title="電腦(含主線)" games={stats.soloGames ?? 0} wins={stats.soloWins ?? 0} />
-      </div>
-    </>
-  )
-}
-
-const SHOWCASE_MAX = 3
-
-function AchievementsTab({
-  stats,
-  equipped,
-  onSave,
-}: {
-  stats: Record<string, number>
-  equipped: string[]
-  onSave: (ids: string[]) => Promise<void>
-}) {
-  const famTier = (fam: (typeof ACHIEVEMENTS)[number]) => tierFor(stats[METRIC_KEY[fam.metric]] ?? 0, fam.thresholds)
-  const total = ACHIEVEMENTS.reduce((n, fam) => n + famTier(fam), 0)
-  const famById = (id: string) => ACHIEVEMENTS.find((f) => f.id === id)
-
-  // Selection is per-MEDAL: composite id `${famId}:${tier}`. You may show off
-  // several tiers of the same family (3+/5+/10+) at once; no "highest" default.
-  // Keep only valid `${famId}:${tier}` keys (drops any legacy family-only entries).
-  const sanitize = (ids: string[]) =>
-    ids.filter((k) => {
-      const [f, ts] = k.split(':')
-      const n = Number(ts)
-      return !!famById(f) && n >= 1 && n <= 3
-    })
-  const [sel, setSel] = useState<string[]>(() => sanitize(equipped))
-  const inited = useRef(false)
-  useEffect(() => {
-    if (!inited.current && equipped.length) {
-      setSel(sanitize(equipped))
-      inited.current = true
-    }
-  }, [equipped])
-
-  const toggle = (famId: string, tier: 1 | 2 | 3, earned: boolean) => {
-    if (!earned) return
-    const key = `${famId}:${tier}`
-    let next: string[]
-    if (sel.includes(key)) next = sel.filter((x) => x !== key)
-    else if (sel.length >= SHOWCASE_MAX) return // full — ignore
-    else next = [...sel, key]
-    sfx.click()
-    setSel(next)
-    void onSave(next)
-  }
-
-  return (
-    <>
-      {/* Frozen header (stays put while the list scrolls): 已解鎖 left, 已展示 slots right. */}
-      <div
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 3,
-          background: 'var(--parch-1)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '4px 16px',
-          padding: '0 2px 6px',
-          borderBottom: '1px solid var(--wood-300, #cdb188)',
-        }}
-      >
-        <span style={{ fontSize: 23, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)', lineHeight: 1 }}>
-          已解鎖：{total} / {ACHIEVEMENTS.length * 3}
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 23, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)', lineHeight: 1 }}>
-            已展示（{sel.length}/{SHOWCASE_MAX}）：
-          </span>
-          {Array.from({ length: SHOWCASE_MAX }, (_, i) => {
-            const key = sel[i]
-            if (!key) {
-              return <div key={i} style={{ width: 34, height: 34, borderRadius: '50%', border: '2px dashed var(--wood-400, #b89a6c)', boxSizing: 'border-box' }} />
-            }
-            const [fid, ts] = key.split(':')
-            const fam = famById(fid)
-            const t = Number(ts) as 1 | 2 | 3
-            return fam ? (
-              <button key={i} onClick={() => toggle(fid, t, true)} title="點擊取消展示" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex' }}>
-                <Badge icon={fam.icon} tier={t} size={34} />
-              </button>
-            ) : (
-              <div key={i} style={{ width: 34, height: 34 }} />
-            )
-          })}
-        </span>
-      </div>
-
-      {/* Scrollable family list — tap an individual earned medal to show/hide it.
-          Desktop = one per row; short (landscape-phone) viewport = two per row. */}
-      <div className="pz-ach-list">
-        {ACHIEVEMENTS.map((fam) => {
-          const value = stats[METRIC_KEY[fam.metric]] ?? 0
-          const tier = tierFor(value, fam.thresholds)
-          const [b, s, g] = fam.thresholds
-          const nextTh = tier >= 2 ? g : tier === 1 ? s : b
-          return (
-            <div
-              key={fam.id}
-              className="pz-ach-row"
-              style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'var(--parch-100, #fbf1d9)', border: '2px solid var(--wood-700, #7d5a34)', borderRadius: 12 }}
-            >
-              {/* left: family name + three medals (each individually selectable) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 auto' }}>
-                <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)' }}>{fam.name}</span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {([1, 2, 3] as const).map((m) => {
-                    const earned = tier >= m
-                    const chosen = sel.includes(`${fam.id}:${m}`)
-                    return (
-                      <button
-                        key={m}
-                        onClick={() => toggle(fam.id, m, earned)}
-                        disabled={!earned}
-                        title={earned ? (chosen ? '點擊取消展示' : '點擊設為展示') : '達成後才能展示'}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          borderRadius: '50%',
-                          cursor: earned ? 'pointer' : 'default',
-                          outline: chosen ? '3px solid var(--gold-2, #f6c945)' : 'none',
-                          outlineOffset: 2,
-                          boxShadow: chosen ? '0 0 10px 2px rgba(246, 201, 69, 0.85)' : 'none',
-                        }}
-                      >
-                        <Badge icon={fam.icon} tier={m} size={46} locked={!earned} />
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              {/* right: explanation + thresholds, pushed to the right, larger text */}
-              <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
-                <div style={{ fontSize: 16, color: 'var(--wood-700, #6a4e2c)', lineHeight: 1.5 }}>
-                  {tier >= 3 ? '全數達成 ✦' : `${TIER_NAME_ZH[(tier + 1) as 1 | 2 | 3]}階:${fam.desc(nextTh)}`}
-                </div>
-                <div style={{ fontSize: 14, color: 'var(--wood-600, #8a6a3e)', marginTop: 4 }}>
-                  {fam.thresholds.map((th, i) => `${TIER_NAME_ZH[(i + 1) as 1 | 2 | 3]} ${th}`).join(' · ')}
-                </div>
-              </div>
-            </div>
-          )
-        })}
       </div>
     </>
   )
@@ -663,11 +508,16 @@ function LoadoutTab({
   unlocked,
   allUnlocked,
   onSave,
+  fresh,
+  onSeen,
 }: {
   equipped: string[]
   unlocked: Record<string, true>
   allUnlocked: boolean
   onSave: (ids: string[]) => Promise<void>
+  /** 新拿到、還沒點過的特殊卡(紅點) */
+  fresh: string[]
+  onSeen: (id: string) => void
 }) {
   const [sel, setSel] = useState<string[]>(equipped)
   const inited = useRef(false)
@@ -742,17 +592,19 @@ function LoadoutTab({
           {displayed.map((c, i) => {
             const idx = sel.indexOf(c.id)
             return (
-              <SpecialCard
-                key={c.id}
-                card={c}
-                w={64}
-                selected={idx >= 0}
-                order={idx >= 0 ? idx + 1 : undefined}
-                locked={!owns(c.id)}
-                openOnSingle
-                onSelect={() => toggle(c.id)}
-                onView={() => setPopup(i)}
-              />
+              <span key={c.id} className="pz-newwrap">
+                <SpecialCard
+                  card={c}
+                  w={64}
+                  selected={idx >= 0}
+                  order={idx >= 0 ? idx + 1 : undefined}
+                  locked={!owns(c.id)}
+                  openOnSingle
+                  onSelect={() => { onSeen(c.id); toggle(c.id) }}
+                  onView={() => { onSeen(c.id); setPopup(i) }}
+                />
+                {fresh.includes(c.id) && <span className="pz-new-dot" aria-label="新拿到" />}
+              </span>
             )
           })}
         </div>
@@ -762,7 +614,7 @@ function LoadoutTab({
         <CardCarousel
           slides={slides}
           index={popup}
-          onIndex={setPopup}
+          onIndex={(i) => { const c = displayed[i]; if (c) onSeen(c.id); setPopup(i) }}
           onClose={() => setPopup(-1)}
           full={sel.length >= LOADOUT_SIZE}
           onConfirm={(s) => {

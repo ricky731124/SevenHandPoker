@@ -20,6 +20,9 @@ import {
   setDisplayName,
   setDiamondsEarned,
   grantDailyReward,
+  markSeen as persistMarkSeen,
+  recordGuestDaily,
+  payGuestDaily,
   todayStr,
   markTutorialSeen as persistTutorialSeen,
   setUsername,
@@ -30,6 +33,7 @@ import {
   unlockAll,
   recordStageClear as persistStageClear,
   writeMatchRecord as persistMatchRecord,
+  claimAchievementRewards,
   buySticker as persistBuySticker,
   saveActiveSeries as persistActiveSeries,
   type Profile,
@@ -42,9 +46,30 @@ import { useLeaderboardCache } from './leaderboardCache'
 import { ALL_SPECIAL_CARD_IDS, getSpecialCard } from '../game/specialCards'
 import { subStageOrder } from '../game/campaign'
 import { ALL_AVATAR_IDS, AVATARS } from '../ui/components/PlayerAvatar'
-import { ACHIEVEMENTS, detectUnlocks, getAchievement, tierFor, type AchMetric, type HandTypeMetric } from '../game/achievements'
+import {
+  ACHIEVEMENTS,
+  detectUnlocks,
+  earnedTier,
+  getAchievement,
+  matchFamilies,
+  maxTier,
+  metricValues,
+  nearestGoal,
+  pendingClaims,
+  profileFamilies,
+  rewardBetween,
+  showcaseIds,
+  statKeyCountsInLimited,
+  unlockTimes,
+  type AchUnlock,
+  type HandTypeMetric,
+  type NearGoal,
+} from '../game/achievements'
 import { useAchievementStore } from './achievementStore'
 import { ALL_PAID_STICKER_IDS, getSticker, stickerPrice } from '../game/stickers'
+import { CAMPAIGN_RELEASED, dailyDoneCount, seenInitPatch } from './dots'
+import { achStatsOf, currentSigninStreak, signinStreakAfter } from './achStats'
+import { takeMatchEnd } from './achTracker'
 
 /** First-clear reward for a campaign sub-stage. */
 export interface StageReward {
@@ -74,19 +99,135 @@ let signinGrantedThisLoad = false
 // 每次載入把自己的公開名片補寫一次(回訪登入不會經過 syncLeaderboard,名片會缺欄位)。
 let cardBackfilledThisLoad = false
 
+// 成就補判(門檻調整 / 新增白金鑽石後,依現有數值補解鎖)只跑一次/載入。
+let achReconciledThisLoad = false
+// 紅點 seen 初始化(舊帳號第一次 → 現有的全當看過)/ 訪客每日任務補發,各一次/載入。
+let seenInitThisLoad = false
+let guestDailyPaidThisLoad = false
+
 /** Build the full achievement-metric map from a stats blob (missing → 0). */
-function statMetrics(s: Record<string, number>): Record<AchMetric, number> {
-  return {
-    streak: s.pvpBestStreak ?? 0,
-    games: s.pvpGames ?? 0,
-    wins: s.pvpWins ?? 0,
-    soloGames: s.soloGames ?? 0,
-    soloWins: s.soloWins ?? 0,
-    flush: s.bestFlush ?? 0,
-    fullHouse: s.bestFullHouse ?? 0,
-    quads: s.bestQuads ?? 0,
-    straightFlush: s.bestStraightFlush ?? 0,
-    sfDuel: s.sfDuel ?? 0,
+const statMetrics = metricValues
+
+/** 一次跳很多(上線補判)就合併成一則,不要連跳 N 次。 */
+const MERGE_UNLOCKS_AT = 3
+
+/** 每個成就目前擁有的階數(已存 vs 依數值算,取大,永不收回)。 */
+export function earnedTiers(p: Profile): Record<string, number> {
+  const m = metricValues(achStatsOf(p))
+  const out: Record<string, number> = {}
+  for (const fam of ACHIEVEMENTS) out[fam.id] = earnedTier(fam, p.unlocked.achievements[fam.id], m[fam.metric])
+  return out
+}
+
+/** 對局中即時解鎖的成就(牌型、狹路相逢)→ 結算的「快要達成」要排除;recordMatchResult 用完清掉。 */
+const liveUnlockedThisMatch = new Set<string>()
+
+/**
+ * 對局中發生、還沒寫進 DB 的成就計數(天降甘霖 / 洞燭先機 / 幸運777 …,stats key → 次數)。
+ * ACHIEVEMENTS-SPEC §4:過程只記在記憶體,結算時跟戰績一起寫一次;中途跨過門檻(解鎖)才立刻寫。
+ */
+const pendingAch: Record<string, number> = {}
+function takePendingAch(base: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [k, n] of Object.entries(pendingAch)) {
+    out[k] = (base[k] ?? 0) + n
+    delete pendingAch[k]
+  }
+  return out
+}
+
+/**
+ * profile 類成就(主線通關、累計鑽石、付費貼圖、連續簽到):不是對局寫的,每次 profile 更新時判一次。
+ * 寫入中不重入;寫完再用最新 profile 補判一次(寫入期間別的欄位也變了的情況)。
+ */
+let profileAchBusy = false
+function checkProfileAchievements(uid: string, p: Profile): void {
+  if (profileAchBusy) return
+  const { newly } = detectUnlocks(p.unlocked.achievements ?? {}, metricValues(achStatsOf(p)), profileFamilies)
+  if (!newly.length) return
+  profileAchBusy = true
+  const patch: Record<string, number> = {}
+  for (const u of newly) patch[u.id] = u.tier
+  void persistMatchRecord(uid, {}, patch, unlockTimes(newly, Date.now()))
+    .then(() => {
+      const claimable = pendingClaims({ ...earnedTiers(p), ...patch }, p.achClaimed ?? {}).reduce((n, c) => n + c.amount, 0)
+      announceUnlocks(newly, claimable, !p.isAnonymous)
+      void syncLeaderboard(uid)
+    })
+    .catch(() => {})
+    .finally(() => {
+      profileAchBusy = false
+      const cur = usePlatformStore.getState()
+      if (cur.uid === uid && cur.profile) checkProfileAchievements(uid, cur.profile)
+    })
+}
+
+/** 展示中的成就 + 目前最高階(名片、對戰開場共用)。
+ *  equipped.achievements 存「成就 id」;舊資料的 `${famId}:${tier}` 由 showcaseIds 轉換、去重。 */
+export function showcaseOf(p: Profile | null): { id: string; tier: number }[] {
+  if (!p) return []
+  const tiers = earnedTiers(p)
+  return showcaseIds(p.equipped.achievements ?? []).flatMap((famId) => {
+    const tier = tiers[famId] ?? 0
+    return getAchievement(famId) && tier >= 1 ? [{ id: famId, tier }] : []
+  })
+}
+
+/** 這個帳號還沒領的成就獎勵。 */
+export function claimsOf(p: Profile | null) {
+  return p ? pendingClaims(earnedTiers(p), p.achClaimed ?? {}) : []
+}
+
+/** 解鎖通知:少量逐一彈;一次很多(例:上線補判)合併成一則。 */
+function announceUnlocks(newly: AchUnlock[], claimable: number, registered: boolean): void {
+  const q = useAchievementStore.getState()
+  if (newly.length < MERGE_UNLOCKS_AT) {
+    q.push(newly)
+    return
+  }
+  q.pushReward({
+    icon: '🏅',
+    title: `解鎖了 ${newly.length} 個成就`,
+    sub: claimable > 0 ? (registered ? `到成就頁可領取 ${claimable} 💎` : `註冊後可領取 ${claimable} 💎`) : undefined,
+    dur: 4500,
+  })
+}
+
+/**
+ * 載入時補判一次:依目前數值補解鎖(新門檻、新增的白金/鑽石),寫入階數 + 達成時間,
+ * 合併通知。另外對有舊成就可補領的註冊玩家,第一次(每台裝置每帳號一次)提示可領取。
+ */
+async function reconcileAchievements(uid: string, p: Profile): Promise<void> {
+  const { updated, newly } = detectUnlocks(p.unlocked.achievements ?? {}, metricValues(achStatsOf(p)), matchFamilies)
+  const registered = !p.isAnonymous
+  const claimable = pendingClaims(updated, p.achClaimed ?? {}).reduce((n, c) => n + c.amount, 0)
+  const noticeKey = `shp-ach-claim-notice:${uid}`
+  const markNoticed = () => {
+    try {
+      localStorage.setItem(noticeKey, '1')
+    } catch {
+      /* private mode etc. */
+    }
+  }
+  let noticed = false
+  try {
+    noticed = !!localStorage.getItem(noticeKey)
+  } catch {
+    noticed = true // 讀不到就不打擾
+  }
+  if (newly.length) {
+    const patch: Record<string, number> = {}
+    for (const u of newly) patch[u.id] = u.tier
+    await persistMatchRecord(uid, {}, patch, unlockTimes(newly, Date.now()))
+    announceUnlocks(newly, claimable, registered)
+    if (newly.length >= MERGE_UNLOCKS_AT) markNoticed()
+    void syncLeaderboard(uid)
+  }
+  if (registered && claimable > 0 && !noticed) {
+    markNoticed()
+    if (newly.length < MERGE_UNLOCKS_AT) {
+      useAchievementStore.getState().pushReward({ icon: '🏅', title: '成就獎勵上線了！', sub: `到成就頁可領取 ${claimable} 💎`, dur: 5000 })
+    }
   }
 }
 
@@ -141,21 +282,32 @@ interface PlatformStore {
   recordStageClear: (subId: string, reward: StageReward) => Promise<void>
   /** Tally a finished match: 戰績 (pvp/solo 場次·勝·連勝) + 連勝/場次/勝場成就。
    *  牌型成就改在送出當下即時判定(reportHandPlayed),不在這裡算。 */
-  recordMatchResult: (category: 'pvp' | 'solo', won: boolean, opts?: { silentDaily?: boolean }) => Promise<void>
+  recordMatchResult: (category: 'pvp' | 'solo', won: boolean, opts?: { silentDaily?: boolean; quick?: boolean }) => Promise<void>
   /** 每日簽到:今天第一次(有登入、手機需橫向)自動發 +5 鑽並跳 5 秒 toast。冪等。 */
   claimDailySignin: () => Promise<void>
   /** The last PvP win's diamond grant (for the end screen line); null on a loss. */
   lastPvpReward: PvpReward | null
+  /** 剛結束這場的「快要達成」(結算畫面一行字);沒有符合的就 null。 */
+  lastMatchGoal: NearGoal | null
   /** 送出一疊牌時即時回報其牌型的「單場累計數」;跨越門檻就當場解鎖 + 彈通知。 */
   reportHandPlayed: (metric: HandTypeMetric, matchCount: number) => Promise<void>
   /** A showdown revealed 同花順 vs 同花順 → tally 狹路相逢 (may unlock + notify). */
   reportSfDuel: () => Promise<void>
+  /** 對局中發生的成就事件(stats key 各 +1:天降甘霖 / 洞燭先機 / 幸運777 / 皇家禮炮)。
+   *  沒跨門檻就先記在記憶體、結算一次寫;跨了立刻寫 + 通知。 */
+  reportAchEvents: (keys: string[]) => Promise<void>
   /** Buy a sticker with 鑽石 (checks funds + ownership). */
   buySticker: (id: string) => Promise<{ ok: boolean; error?: string }>
   /** Save (or clear) the in-progress BO series for cross-session resume. */
   saveActiveSeries: (series: ActiveSeries | null) => Promise<void>
   /** Mark the tutorial as entered (unlocks 第1關). Ensures an account first. */
   markTutorialSeen: () => Promise<void>
+  /** 領取成就獎勵(不給 ids = 全部領取)。訪客不能領。回傳實際領到的鑽石。 */
+  claimAchievements: (ids?: string[]) => Promise<number>
+  /** 紅點「看過了」(key = seen 底下的路徑,例 `cards/swap`)。沒帳號 / 沒初始化就略過。 */
+  markSeen: (patch: Record<string, unknown>) => void
+  /** 訪客打開每日任務 → 記下「今天看過、當下完成幾項」(含這次點擊的簽到)。 */
+  markDailySeen: () => void
 }
 
 export const usePlatformStore = create<PlatformStore>((set, get) => ({
@@ -167,6 +319,7 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
   email: null,
   profile: null,
   lastPvpReward: null,
+  lastMatchGoal: null,
   _authUnsub: null,
   _profileUnsub: null,
 
@@ -180,6 +333,9 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
       get()._profileUnsub?.()
       cardBackfilledThisLoad = false // 換帳號 → 允許重新補寫名片(含最新成就)
       signinGrantedThisLoad = false
+      achReconciledThisLoad = false
+      seenInitThisLoad = false
+      guestDailyPaidThisLoad = false
       if (!user) {
         set({ uid: null, isAnonymous: false, username: null, displayName: null, email: null, profile: null, _profileUnsub: null, ready: true })
         return
@@ -188,6 +344,40 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
       void ensureProfile(user.uid, user.isAnonymous)
       const punsub = subscribeProfile(user.uid, (p) => {
         set({ profile: p, username: p?.username ?? null, displayName: p?.displayName ?? p?.username ?? null })
+        // 成就補判一次/載入(新門檻 / 新增白金鑽石 → 依現有數值補解鎖 + 合併通知)。
+        if (!achReconciledThisLoad && p) {
+          achReconciledThisLoad = true
+          void reconcileAchievements(user.uid, p).catch(() => {})
+        }
+        // 主線通關 / 累計鑽石 / 付費貼圖 / 連續簽到 → profile 一變就判(舊玩家的補判也走這裡)
+        if (p) checkProfileAchievements(user.uid, p)
+        // 紅點:還沒初始化過 seen 的帳號 → 現有的特殊卡 / 頭像 / 成就 / 公告 / 商城全當看過。
+        if (!seenInitThisLoad && p && (!p.seen.init || !p.seen.campaign)) {
+          seenInitThisLoad = true
+          // 已初始化但缺主線欄位(先於主線紅點初始化的帳號)→ 只補主線
+          const patch = p.seen.init ? { campaign: CAMPAIGN_RELEASED } : seenInitPatch(p)
+          void persistMarkSeen(user.uid, patch).catch(() => {
+            seenInitThisLoad = false
+          })
+        }
+        // 註冊成功(或回訪)且有訪客時完成、還沒發的每日任務 → 補發今天的份。
+        if (!guestDailyPaidThisLoad && p && !p.isAnonymous && p.daily?.guest) {
+          guestDailyPaidThisLoad = true
+          void payGuestDaily(user.uid, todayStr(), DAILY_REWARD)
+            .then((n) => {
+              if (n <= 0) return
+              useAchievementStore.getState().pushReward({
+                icon: '💎',
+                title: `每日任務補發　+${n * DAILY_REWARD} 💎`,
+                sub: `註冊前今天完成的 ${n} 項`,
+                dur: 5000,
+              })
+              void syncLeaderboard(user.uid)
+            })
+            .catch(() => {
+              guestDailyPaidThisLoad = false
+            })
+        }
         // 補寫自己的公開名片一次/載入(回訪登入沒經過 syncLeaderboard → 名片會缺頭像/牌組/戰績)。
         if (!cardBackfilledThisLoad && p && !p.isAnonymous && (p.displayName ?? p.username)) {
           cardBackfilledThisLoad = true
@@ -411,6 +601,10 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
 
   recordMatchResult: async (category, won, opts) => {
     if (!isFirebaseConfigured()) return
+    // 這場的成就計數(限定房勝場 / 比分 / 知己知彼 / 夜貓子…)要在第一個 await 之前拿,之後 engine 可能已經換成下一局。
+    // silentDaily = 開 app 時補判上次關掉的局 → 不算(那場的 engine 早就沒了,時間也不是那時候)。
+    const end = opts?.silentDaily ? null : takeMatchEnd(won)
+    if (!opts?.silentDaily) set({ lastMatchGoal: null }) // 先清掉上一場的,下面算得出來才放
     let uid = get().uid
     if (!uid) {
       await get().ensureAccount()
@@ -421,7 +615,8 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     // soloGames/pvpGames… 覆寫成 1/0,洗掉真實累積。未載入就不寫(boot 補判改為等
     // profile 載入後才呼叫,見 App.whenProfileReady)。
     if (!get().profile) return
-    const s = get().profile?.stats ?? {}
+    const prof = get().profile!
+    const s = achStatsOf(prof) // stats + 主線大關數 / 付費貼圖 / 累計鑽石(只拿來算,不寫回)
     // Absolute stat values (streak resets → read-modify-write).
     const next: Record<string, number> = {
       [`${category}Games`]: (s[`${category}Games`] ?? 0) + 1,
@@ -431,11 +626,48 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
       const streak = won ? (s.pvpStreak ?? 0) + 1 : 0
       next.pvpStreak = streak
       next.pvpBestStreak = Math.max(s.pvpBestStreak ?? 0, streak)
+      // 谷底反彈:真人連敗 3 場以上後拿下一勝(隱藏)
+      const lose = s.pvpLoseStreak ?? 0
+      next.pvpLoseStreak = won ? 0 : lose + 1
+      if (won && lose >= 3) next.bounceBack = (s.bounceBack ?? 0) + 1
+    } else {
+      // 人機殺手:電腦對戰(含主線)連勝
+      const streak = won ? (s.soloStreak ?? 0) + 1 : 0
+      next.soloStreak = streak
+      next.soloBestStreak = Math.max(s.soloBestStreak ?? 0, streak)
     }
-    // Detect 連勝/場次/勝場/電腦 tiers (牌型 tiers are handled live in reportHandPlayed).
+    // 快速配對(真人或人機)完成的場數 → 新手成就「以牌會友」。朋友房不算。
+    if (opts?.quick) next.quickGames = (s.quickGames ?? 0) + 1
+    // 第三階段:這場的成就計數(限定房裡,成就標了不算的 key 跳過)+ 對局中還沒寫的計數
+    if (end) {
+      for (const [k, n] of Object.entries(end.inc)) {
+        if (end.engine?.mode && !statKeyCountsInLimited(k)) continue
+        next[k] = (next[k] ?? s[k] ?? 0) + n
+      }
+    }
+    Object.assign(next, takePendingAch({ ...s, ...next }))
+    // Detect 連勝/場次/勝場/電腦/比分… tiers (牌型 tiers are handled live in reportHandPlayed;
+    // 主線 / 鑽石 / 貼圖 / 簽到 由 profile 訂閱判 → matchFamilies 排除).
     const metrics = statMetrics({ ...s, ...next })
-    const { updated, newly } = detectUnlocks(get().profile?.unlocked.achievements ?? {}, metrics)
-    await persistMatchRecord(uid, next, updated)
+    const { updated, newly } = detectUnlocks(prof.unlocked.achievements ?? {}, metrics, matchFamilies)
+    // 結算畫面「快要達成」:結算彈窗約 0.55 秒後才開,所以在寫入(await)之前先算好放進 store。
+    // 排除本場剛解鎖的(含對局中即時解鎖的狹路相逢等);背景補判(silentDaily)不動它。
+    if (!opts?.silentDaily) {
+      const just = [...newly.map((u) => u.id), ...liveUnlockedThisMatch]
+      const tiers: Record<string, number> = {}
+      for (const fam of ACHIEVEMENTS) tiers[fam.id] = earnedTier(fam, updated[fam.id], metrics[fam.metric])
+      // 連勝的「快要達成」看「目前連勝」(成就本身記最佳連勝;斷了就不該說 2/3)
+      // 人機殺手 / 全勤獎同理:看目前連勝、目前連續簽到
+      const progress = {
+        ...metrics,
+        streak: next.pvpStreak ?? s.pvpStreak ?? 0,
+        soloStreak: next.soloStreak ?? s.soloStreak ?? 0,
+        signin: currentSigninStreak(s, todayStr()),
+      }
+      set({ lastMatchGoal: nearestGoal(tiers, progress, just) })
+    }
+    liveUnlockedThisMatch.clear()
+    await persistMatchRecord(uid, next, updated, unlockTimes(newly, Date.now()))
 
     // 每日任務發鑽 (#6): 達成即自動發,走同一個 toast 佇列(獎勵先於成就)。訪客不發。
     //   完成任意一場對戰 +5(pvp/電腦/主線都算)、真人獲勝 1 場 +5、真人獲勝 2 場 +5。
@@ -443,6 +675,18 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     const p = get().profile
     // silentDaily:boot 補判(reconcileAbandonedLocal)只記戰績,不發每日獎/不跳 toast——
     // 背景補判一場「關分頁的敗場」不該算「完成一場對戰」領獎、更不該在重開時莫名跳 toast。
+    // 訪客:只記完成旗標(guest = true),不發鑽、不跳 toast;每日任務按鈕亮紅點,註冊後補發今天的份。
+    if (uid && p && p.isAnonymous && !opts?.silentDaily) {
+      const today = todayStr()
+      const d = p.daily?.date === today ? p.daily : undefined
+      const day = { date: today, signin: !!d?.signin, match: true, pvpWin1: !!d?.pvpWin1, pvpWin2: !!d?.pvpWin2 }
+      if (category === 'pvp' && won) {
+        if (!day.pvpWin1) day.pvpWin1 = true
+        else day.pvpWin2 = true
+      }
+      const changed = !d || !d.match || day.pvpWin1 !== !!d.pvpWin1 || day.pvpWin2 !== !!d.pvpWin2
+      if (changed) await recordGuestDaily(uid, day).catch(() => {})
+    }
     if (uid && p && !p.isAnonymous && !opts?.silentDaily) {
       const today = todayStr()
       const d = p.daily?.date === today ? p.daily : undefined
@@ -491,11 +735,20 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     if (!isFirebaseConfigured() || signinGrantedThisLoad) return
     const uid = get().uid
     const p = get().profile
-    if (!uid || !p || p.isAnonymous) return // 訪客不領
+    if (!uid || !p) return
     const today = todayStr()
     if (p.daily?.date === today && p.daily?.signin) return // 今天已領
     signinGrantedThisLoad = true
     const d = p.daily?.date === today ? p.daily : undefined
+    // 全勤獎:連續簽到天數(訪客也記;解鎖由 profile 訂閱判)
+    void persistMatchRecord(uid, signinStreakAfter(p.stats ?? {}, today), {}).catch(() => {})
+    if (p.isAnonymous) {
+      // 訪客:記下「今天簽到了」但不發鑽(註冊後補發)。
+      await recordGuestDaily(uid, { date: today, signin: true, match: !!d?.match, pvpWin1: !!d?.pvpWin1, pvpWin2: !!d?.pvpWin2 }).catch(() => {
+        signinGrantedThisLoad = false
+      })
+      return
+    }
     try {
       await grantDailyReward(uid, DAILY_REWARD, {
         date: today,
@@ -515,28 +768,91 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     if (!isFirebaseConfigured()) return
     const uid = get().uid
     if (!uid) return // never blocks a pick; only tallies for a real account
-    const s = get().profile?.stats ?? {}
+    const p = get().profile
+    if (!p) return
+    const s = achStatsOf(p)
     const key = `best${metric[0].toUpperCase()}${metric.slice(1)}`
     const best = Math.max(s[key] ?? 0, matchCount)
     if (best <= (s[key] ?? 0)) return // not a new single-match record → nothing to unlock
     const metrics = statMetrics({ ...s, [key]: best })
-    const { updated, newly } = detectUnlocks(get().profile?.unlocked.achievements ?? {}, metrics)
-    await persistMatchRecord(uid, { [key]: best }, updated)
+    const { updated, newly } = detectUnlocks(p.unlocked.achievements ?? {}, metrics, matchFamilies)
+    await persistMatchRecord(uid, { [key]: best }, updated, unlockTimes(newly, Date.now()))
+    newly.forEach((u) => liveUnlockedThisMatch.add(u.id))
     useAchievementStore.getState().push(newly)
-    void syncLeaderboard(uid)
+    if (newly.length) void syncLeaderboard(uid) // 只有階數變了,徽章大師分數才會變
   },
 
   reportSfDuel: async () => {
     if (!isFirebaseConfigured()) return
     const uid = get().uid
     if (!uid) return // never blocks play; only tallies for a real account
-    const s = get().profile?.stats ?? {}
+    const p = get().profile
+    if (!p) return
+    const s = achStatsOf(p)
     const nextCount = (s.sfDuel ?? 0) + 1
     const metrics = statMetrics({ ...s, sfDuel: nextCount })
-    const { updated, newly } = detectUnlocks(get().profile?.unlocked.achievements ?? {}, metrics)
-    await persistMatchRecord(uid, { sfDuel: nextCount }, updated)
+    const { updated, newly } = detectUnlocks(p.unlocked.achievements ?? {}, metrics, matchFamilies)
+    await persistMatchRecord(uid, { sfDuel: nextCount }, updated, unlockTimes(newly, Date.now()))
+    newly.forEach((u) => liveUnlockedThisMatch.add(u.id))
+    useAchievementStore.getState().push(newly)
+    if (newly.length) void syncLeaderboard(uid) // 只有階數變了,徽章大師分數才會變
+  },
+
+  reportAchEvents: async (keys) => {
+    if (!isFirebaseConfigured() || !keys.length) return
+    for (const k of keys) pendingAch[k] = (pendingAch[k] ?? 0) + 1
+    const uid = get().uid
+    const p = get().profile
+    if (!uid || !p) return // 留在記憶體,結算時一起寫
+    const s = achStatsOf(p)
+    const preview: Record<string, number> = {}
+    for (const [k, n] of Object.entries(pendingAch)) preview[k] = (s[k] ?? 0) + n
+    const { updated, newly } = detectUnlocks(p.unlocked.achievements ?? {}, statMetrics({ ...s, ...preview }), matchFamilies)
+    if (!newly.length) return // 沒跨門檻 → 先記著,結算一次寫(§4)
+    const patch = takePendingAch(s) // 跨門檻 → 立刻寫(含之前累積的),通知馬上跳
+    await persistMatchRecord(uid, patch, updated, unlockTimes(newly, Date.now()))
+    newly.forEach((u) => liveUnlockedThisMatch.add(u.id))
     useAchievementStore.getState().push(newly)
     void syncLeaderboard(uid)
+  },
+
+  claimAchievements: async (ids) => {
+    if (!isFirebaseConfigured()) return 0
+    const uid = get().uid
+    const p = get().profile
+    if (!uid || !p || p.isAnonymous) return 0 // 訪客:照樣記錄,註冊後才能領
+    const claims = claimsOf(p).filter((c) => !ids || ids.includes(c.id))
+    if (!claims.length) return 0
+    const paid = await claimAchievementRewards(
+      uid,
+      claims.map((c) => ({ id: c.id, to: c.to })),
+      (id, from, to) => {
+        const fam = getAchievement(id)
+        return fam ? rewardBetween(fam, from, to) : 0
+      },
+    )
+    if (paid > 0) {
+      const one = claims.length === 1 ? getAchievement(claims[0].id) : undefined
+      useAchievementStore.getState().pushReward({ icon: '💎', title: `成就獎勵　+${paid} 💎`, sub: one ? one.name : `共 ${claims.length} 個成就` })
+      void syncLeaderboard(uid) // 積鑽達人
+    }
+    return paid
+  },
+
+  markSeen: (patch) => {
+    const uid = get().uid
+    const p = get().profile
+    if (!isFirebaseConfigured() || !uid || !p?.seen.init) return
+    void persistMarkSeen(uid, patch).catch(() => {})
+  },
+
+  markDailySeen: () => {
+    const p = get().profile
+    if (!p || !p.isAnonymous) return
+    const today = todayStr()
+    const signinNow = !(p.daily?.date === today && p.daily?.signin) ? 1 : 0 // 這次點擊會補記簽到
+    const v = `${today}:${dailyDoneCount(p, today) + signinNow}`
+    if (p.seen.daily !== v) get().markSeen({ daily: v })
   },
 
   buySticker: async (id) => {
@@ -575,7 +891,8 @@ async function syncLeaderboard(uid: string): Promise<void> {
       maxStage && order >= 0
         ? { score: order + 1, subId: maxStage, clearedAt: p.progress.stageClearedAt[maxStage] ?? 0 }
         : null
-    const achievements = ACHIEVEMENTS.reduce((sum, f) => sum + (p.unlocked.achievements[f.id] ?? 0), 0)
+    const tiers = earnedTiers(p)
+    const achievements = ACHIEVEMENTS.reduce((sum, f) => sum + Math.min(maxTier(f), tiers[f.id] ?? 0), 0)
     // Lifetime diamonds: use the tally, but floor it at the current balance for
     // legacy accounts that earned before the tally existed (one-time backfill so
     // it stays monotonic afterwards — spending must never drop the score).
@@ -608,24 +925,8 @@ function cardFromProfile(p: Profile): CardProfileFields {
     displayName: p.displayName ?? p.username ?? '玩家',
     avatarId: p.equipped.avatar,
     loadout: p.equipped.specialCards ?? [],
-    // 展示成就。equipped.achievements 存的是「每面獎章」的複合鍵 `${famId}:${tier}`
-    // (個人化成就頁可同時展示同族不同階,見 Personalize toggle),所以這裡要拆鍵取
-    // famId,再用 stats 即時算的階級驗證(玩家仍達標才顯示;同源於個人化畫面)。
-    // ⚠️ 以前直接把整個鍵當族 id 丟 getAchievement → 永遠 undefined → 全被濾掉 →
-    //    名片成就恆為「無」。相容舊資料:沒有 ':' 的純族 id 則用達標階級。
-    achievements: (() => {
-      const m = statMetrics(s)
-      const out: { id: string; tier: number }[] = []
-      for (const key of p.equipped.achievements ?? []) {
-        const [famId, ts] = String(key).split(':')
-        const fam = getAchievement(famId)
-        if (!fam) continue
-        const earned = tierFor(m[fam.metric], fam.thresholds)
-        const shown = ts != null && ts !== '' ? Number(ts) : earned
-        if (shown >= 1 && earned >= shown) out.push({ id: famId, tier: shown })
-      }
-      return out
-    })(),
+    // 展示成就(2026-12 起):存「成就 id」,自動顯示目前最高階。
+    achievements: showcaseOf(p),
     pvp: {
       games: s.pvpGames ?? 0,
       wins: s.pvpWins ?? 0,

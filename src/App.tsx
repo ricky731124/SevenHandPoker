@@ -149,7 +149,8 @@ export default function App() {
       {spectateCode && <SpectatorGame />}
       {replayData && <ReplayViewer />}
       <Toast />
-      <AchievementToast />
+      {/* 開場頁還在時先不放成就 / 獎勵通知(佇列保留),進主畫面才彈 → 上線補判的合併通知不會被開場頁吃掉 */}
+      {!splash && <AchievementToast />}
       <UpgradePrompt />
 
       {/* 開場頁:點擊開始、安卓全螢幕鎖橫、加主畫面 / 自動旋轉的提示卡(取代原本的橫幅和大廳小框) */}

@@ -1,0 +1,72 @@
+/* 成就徽章動畫(docs/ACHIEVEMENTS-SPEC.md §1)。--bd = 每個徽章隨機錯開的起始時間。 */
+
+/* 白金:斜光帶每 6 秒從左掃到右一次(樣式同主畫面 logo 的 sfx-shine,約 0.9 秒掃完) */
+.badge__shine {
+  transform: translateX(0) skewX(-20deg);
+  transform-box: view-box;
+  animation: badge-shine 6s ease-in-out var(--bd, 0s) infinite;
+}
+@keyframes badge-shine {
+  0% {
+    transform: translateX(0) skewX(-20deg);
+  }
+  15% {
+    transform: translateX(90px) skewX(-20deg);
+  }
+  15.01%,
+  100% {
+    transform: translateX(90px) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+/* 鑽石:四角星芒輪流閃(每顆 0.6 秒,一輪 4.8 秒) */
+.badge__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  opacity: 0;
+  animation: badge-spark 4.8s ease-in-out infinite;
+  animation-delay: calc(var(--bd, 0s) + var(--si, 0) * 1.2s);
+}
+@keyframes badge-spark {
+  0% {
+    transform: scale(0) rotate(0deg);
+    opacity: 0;
+  }
+  6% {
+    transform: scale(1.15) rotate(30deg);
+    opacity: 1;
+  }
+  12.5%,
+  100% {
+    transform: scale(0) rotate(60deg);
+    opacity: 0;
+  }
+}
+
+/* 鑽石:很淺、很慢的光暈亮暗 */
+.badge__halo {
+  opacity: 0.12;
+  animation: badge-halo 6s ease-in-out var(--bd, 0s) infinite;
+}
+@keyframes badge-halo {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge__shine,
+  .badge__spark,
+  .badge__halo {
+    animation: none;
+  }
+  .badge__shine {
+    opacity: 0;
+  }
+}

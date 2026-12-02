@@ -37,8 +37,9 @@ export default function AchievementToast() {
     // Distinct dopamine beats: 入帳叮 for a reward, 解鎖鈴 for an achievement.
     if (front.kind === 'reward') sfx.reward()
     else sfx.achievement()
-    // Rewards linger 2s (or their own `dur`, e.g. 每日簽到 5s); achievements 3.5s.
-    const t = setTimeout(shift, front.kind === 'reward' ? front.dur ?? 2000 : 3500)
+    // Rewards linger 2s (or their own `dur`, e.g. 每日簽到 5s); achievements 3.5s,
+    // 白金 / 鑽石多停 1 秒(使用者 2026-12-01)。
+    const t = setTimeout(shift, front.kind === 'reward' ? front.dur ?? 2000 : front.tier >= 4 ? 4500 : 3500)
     return () => clearTimeout(t)
   }, [front, shift, gateUntil, tick])
 
@@ -116,10 +117,10 @@ export default function AchievementToast() {
             maxWidth: '94cqw',
           }}
         >
-          <Badge icon={fam.icon} tier={front.tier as AchTier} size={68} />
+          <Badge icon={fam.icon} tier={front.tier as AchTier} hidden={!!fam.hidden} size={68} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             <div style={{ fontSize: 15, color: 'var(--wood-600, #8a6a3e)', fontFamily: 'var(--font-display)' }}>
-              解鎖成就 · {TIER_NAME_ZH[front.tier]}
+              {fam.hidden ? '解鎖隱藏成就' : `解鎖成就 · ${TIER_NAME_ZH[front.tier]}${front.tier >= 4 ? '徽章' : ''}`}
             </div>
             <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)' }}>
               {fam.name}

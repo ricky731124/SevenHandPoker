@@ -4,6 +4,7 @@ import { useAppStore } from '../../state/appStore'
 import { useCampaignStore } from '../../state/campaignStore'
 import { useNetStore } from '../../state/netStore'
 import { usePlatformStore } from '../../state/platformStore'
+import { useDots } from '../hooks/useDots'
 import JoinConfirm from '../components/JoinConfirm'
 import Button, { Paw, IconRobot, IconDice, IconKey, IconGlobe, IconSpade, IconCards, IconHourglass } from '../components/Button'
 import Modal from '../components/Modal'
@@ -41,6 +42,11 @@ export default function Menu() {
   const todayName = LIMITED_INFO[limitedModeNow()].name
 
   const ensureAccount = () => void usePlatformStore.getState().ensureAccount()
+  // 個人化設定紅點:成就(註冊 = 可領 / 訪客 = 新的沒看過)、新特殊卡、新頭像(state/dots.ts)
+  const dots = useDots()
+  const achDot = dots.personalize
+  // 主線紅點:開了新關卡,且之前開放的都過完(state/dots.ts);打開主線地圖就消失(ChapterMap)
+  const campaignDot = dots.campaign
 
   // Confirm the create-match config → launch vs computer, or open a room for a friend.
   const confirmCreate = () => {
@@ -108,10 +114,10 @@ export default function Menu() {
         animate={{ x: '-50%', y: 0, opacity: 1 }}
         transition={{ delay: 0.1, type: 'spring', stiffness: 220, damping: 22 }}
       >
-        <Button full icon={<Paw />} onClick={openStart}>
+        <Button full icon={<Paw />} dot={campaignDot} onClick={openStart}>
           開始遊戲
         </Button>
-        <Button full icon={<Paw />} variant="secondary" onClick={() => go('personalize')}>
+        <Button full icon={<Paw />} variant="secondary" dot={achDot} onClick={() => go('personalize')}>
           個人化設定
         </Button>
         <Button full icon={<Paw />} variant="secondary" onClick={() => go('leaderboard')}>
@@ -121,7 +127,7 @@ export default function Menu() {
 
       {/* Start dialog: 4 modes */}
       <Modal open={dialog === 'start'} onClose={() => setDialog(null)} onBack={() => setDialog(null)} title="開始遊戲" largeTitle panelClass="menu-start menu-dialog">
-        <Button full icon={<Paw />} onClick={() => { setDialog(null); useCampaignStore.getState().openChapters() }}>
+        <Button full icon={<Paw />} dot={campaignDot} onClick={() => { setDialog(null); useCampaignStore.getState().openChapters() }}>
           主線任務
         </Button>
         <Button full icon={<IconGlobe />} onClick={() => setDialog('free')}>

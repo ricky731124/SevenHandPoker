@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import type { Seat } from '../../hooks/useSeats'
 import PlayerAvatar from '../PlayerAvatar'
+import Badge from '../Badge'
+import { SHOWCASE_MAX, getAchievement, maxTier, type AchTier } from '../../../game/achievements'
 import { sfx } from '../../../audio/sfx'
 import './VsIntro.css'
 
@@ -24,6 +26,29 @@ export default function VsIntro({ p1, p2, onDone }: { p1: Seat; p2: Seat; onDone
     transition: { type: 'spring' as const, stiffness: 260, damping: 15, mass: 1.1 },
   })
 
+  // 展示徽章:任一方有就兩邊都留一列高度(左右對稱),撞擊後逐一彈出。
+  const showBadges = !!(p1.ach?.length || p2.ach?.length)
+  const badges = (seat: Seat) =>
+    showBadges && (
+      <div className="vs__badges">
+        {(seat.ach ?? []).slice(0, SHOWCASE_MAX).map((a, i) => {
+          const fam = getAchievement(a.id)
+          if (!fam || a.tier < 1) return null
+          return (
+            <motion.span
+              key={a.id}
+              className="vs__badge"
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.5 + i * 0.15, type: 'spring', stiffness: 420, damping: 14 }}
+            >
+              <Badge icon={fam.icon} tier={Math.min(a.tier, maxTier(fam)) as AchTier} hidden={!!fam.hidden} size={40} />
+            </motion.span>
+          )
+        })}
+      </div>
+    )
+
   return (
     <div className="vs" onClick={onDone}>
       <div className="vs__rays" />
@@ -44,6 +69,7 @@ export default function VsIntro({ p1, p2, onDone }: { p1: Seat; p2: Seat; onDone
         <motion.div className="vs__side" {...charge(true)}>
           <PlayerAvatar avatarId={p1.avatarId} size={130} />
           <div className="vs__name">{p1.name}</div>
+          {badges(p1)}
         </motion.div>
 
         {/* explosion at the collision point — anchor centers it, inner motion
@@ -61,6 +87,7 @@ export default function VsIntro({ p1, p2, onDone }: { p1: Seat; p2: Seat; onDone
         <motion.div className="vs__side" {...charge(false)}>
           <PlayerAvatar avatarId={p2.avatarId} size={130} />
           <div className="vs__name">{p2.name}</div>
+          {badges(p2)}
         </motion.div>
       </div>
 

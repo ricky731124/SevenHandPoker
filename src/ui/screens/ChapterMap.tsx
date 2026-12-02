@@ -28,6 +28,7 @@ import BackButton from '../components/BackButton'
 import { Paw } from '../components/Button'
 import { SpecialCardArt } from '../components/SpecialCard'
 import ChapterStageCard from '../components/game/ChapterStageCard'
+import { CAMPAIGN_RELEASED } from '../../state/dots'
 import { CHAPTER_THUMBS } from './chapterThumbs'
 import { sfx } from '../../audio/sfx'
 import './ChapterMap.css'
@@ -55,6 +56,11 @@ export default function ChapterMap() {
   useEffect(() => {
     if (useCampaignStore.getState().mapFocus) useCampaignStore.setState({ mapFocus: null })
   }, [])
+  // 主線紅點:打開地圖 = 看過目前開放的關卡數(之後再開新關才可能再亮,state/dots.ts)
+  const seenCampaign = usePlatformStore((s) => s.profile?.seen.campaign ?? 0)
+  useEffect(() => {
+    if (profileReady && seenCampaign < CAMPAIGN_RELEASED) usePlatformStore.getState().markSeen({ campaign: CAMPAIGN_RELEASED })
+  }, [profileReady, seenCampaign])
   const seenKey = uid ? `shp.unlockSeen.${uid}` : null
   const [anim, setAnim] = useState<UnlockAnim | null>(() => {
     if (!profileReady || !seenKey) return null
