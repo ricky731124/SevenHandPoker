@@ -272,7 +272,7 @@ interface PlatformStore {
   logout: () => Promise<void>
   /** Save the special-card loadout (ensures an account exists first). */
   saveLoadout: (ids: string[]) => Promise<void>
-  /** 火力全開的 5 張(戰前選卡確認時存;本機 profile 也立刻更新,下一局預設帶這組) */
+  /** 火力全開自選的 2 張(戰前選卡確認時存;本機 profile 也立刻更新,下一局預設帶這 2 張) */
   saveFireLoadout: (ids: string[]) => Promise<void>
   /** Save the equipped avatar (ensures an account exists first). */
   saveAvatar: (id: string) => Promise<void>

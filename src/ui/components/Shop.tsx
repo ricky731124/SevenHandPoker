@@ -105,6 +105,7 @@ export default function Shop({ open, onClose }: { open: boolean; onClose: () => 
         <div style={{ fontSize: 14, lineHeight: 1.9, color: 'var(--parch-text)' }}>
           ・通關主線關卡(每關首次過關 +10 鑽)
           <br />・完成每日任務可獲得鑽石:每日簽到、完成一場對戰、真人對戰獲勝(上限 2 場),各 +5 鑽,每日最多 +20 鑽。
+          <br />・達成成就可領取鑽石:銅 +5、銀 +10、金 +20、白金 +30、鑽石 +50,隱藏成就 +20。到「個人化設定 → 成就」領取(訪客註冊後可領)。
         </div>
       </Modal>
 

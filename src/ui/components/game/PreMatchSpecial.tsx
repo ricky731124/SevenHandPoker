@@ -7,7 +7,7 @@ import { BASELINE_SPECIAL_CARD } from '../../../platform/profile'
 import SpecialCard, { SpecialCardArt } from '../SpecialCard'
 import CardCarousel, { type CarouselSlide } from '../CardCarousel'
 import Button from '../Button'
-import { SPECIAL_CARD_LIST, FIRE_LOADOUT, LOADOUT_SIZE, firePool, firePoolSize, unlockedCount, usableInMatch, type SpecialCardDef, type SpecialCardId } from '../../../game/specialCards'
+import { SPECIAL_CARD_LIST, FIRE_LOADOUT, FIRE_PICK, LOADOUT_SIZE, fireFillRandom, firePool, firePoolSize, unlockedCount, usableInMatch, type SpecialCardDef, type SpecialCardId } from '../../../game/specialCards'
 import { usesSpecials } from '../../../game/limited'
 import '../../screens/Personalize.css'
 import './PreMatchSpecial.css'
@@ -29,18 +29,18 @@ function cardArt(c: SpecialCardDef): ReactNode {
  * double-tap → select; single-tap a carried slot → remove.
  *
  * 限定房「火力全開」(LIMITED-ROOM-SPEC §6):卡池 = 照解鎖順序的前 N 張(最少 10 張,沒解鎖的也能用;
- * 快配真人 N 看兩人比較少的,規則見 specialCards `firePoolSize`)、要選滿 5 張;我有但超出卡池的卡
- * 顯示灰色「對手未解鎖」。預設帶上次的火力全開牌組,第一次 = 特殊房的牌組 + 隨機補滿(新手不用想,
- * 直接按確認就能開打)。出戰欄 1~3 一欄、4~5 在右邊第二欄。
+ * 快配真人 N 看兩人比較少的,規則見 specialCards `firePoolSize`);我有但超出卡池的卡顯示灰色「對手未解鎖」。
+ * 2026-12-03 起只自己選 2 張(FIRE_PICK),另外 3 張按「確認出戰」時從卡池其他卡隨機配(fireFillRandom),
+ * 每場重抽(含再來一局),開局才在特殊卡區看到。出戰欄 1~2 = 自選、3~5 = 「隨機」。
+ * 預設帶上次自選的 2 張,第一次 = 特殊房牌組的前 2 張(不夠再隨機補)→ 新手直接按確認就能開打。
  */
-/** 火力全開預設牌組:上次存的 5 張;沒有就拿特殊房牌組再隨機補滿。都只取卡池裡的。 */
+/** 火力全開預設自選的 2 張:上次存的(舊資料存 5 張 → 取前 2);沒有就拿特殊房牌組,不夠再隨機補。都只取卡池裡的。 */
 function fireDefault(saved: string[] | undefined, special: string[] | undefined, pool: SpecialCardId[]): SpecialCardId[] {
   const valid = (ids: string[] | undefined) => [...new Set(ids ?? [])].filter((id) => pool.includes(id as SpecialCardId)) as SpecialCardId[]
-  const last = valid(saved)
-  if (last.length === FIRE_LOADOUT) return last
-  const out = valid(special).slice(0, FIRE_LOADOUT)
+  const last = valid(saved).slice(0, FIRE_PICK)
+  const out = last.length ? last : valid(special).slice(0, FIRE_PICK)
   const rest = pool.filter((id) => !out.includes(id))
-  while (out.length < FIRE_LOADOUT && rest.length) out.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0])
+  while (out.length < FIRE_PICK && rest.length) out.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0])
   return out
 }
 
@@ -53,7 +53,8 @@ export default function PreMatchSpecial() {
   const username = usePlatformStore((s) => s.username)
   const room = useNetStore((s) => s.room)
   const fire = usesSpecials(useGameStore((s) => s.limitedMode))
-  const size = fire ? FIRE_LOADOUT : LOADOUT_SIZE
+  const size = fire ? FIRE_PICK : LOADOUT_SIZE // 自己選幾張
+  const slotCount = fire ? FIRE_LOADOUT : LOADOUT_SIZE // 出戰欄幾格(火力全開 3~5 格 = 隨機)
   const allUnlocked = username === 'ricky' // test account: everything open
   const [popup, setPopup] = useState(-1)
 
@@ -78,8 +79,8 @@ export default function PreMatchSpecial() {
 
   const [sel, setSel] = useState<SpecialCardId[]>(() =>
     fire
-      ? initial.length === FIRE_LOADOUT && initial.every((id) => pool.includes(id))
-        ? initial // 再來一局:沿用上一局
+      ? initial.length === FIRE_LOADOUT && initial.slice(0, FIRE_PICK).every((id) => pool.includes(id))
+        ? initial.slice(0, FIRE_PICK) // 再來一局:沿用上一局自選的 2 張(隨機的 3 張重抽)
         : fireDefault(profile?.equipped.fireCards, profile?.equipped.specialCards, pool)
       : ((initial.length ? initial : ((profile?.equipped.specialCards as SpecialCardId[] | undefined) ?? []))
           .filter((id) => usable(id as SpecialCardId))
@@ -118,7 +119,7 @@ export default function PreMatchSpecial() {
           {waiting
             ? '已確認，等待對手選牌…'
             : fire
-              ? `選 5 張特殊卡帶上場（整場可用 3 次・每回合 1 張）${sharedPool ? '· 灰色為對手未解鎖' : ''}`
+              ? `自選 2 張特殊卡，另外 3 張開局時隨機配（整場可用 3 次・每回合 1 張）${sharedPool ? '· 灰色為對手未解鎖' : ''}`
               : sharedPool
               ? '選擇本場帶上場的特殊牌（整場只能發動 1 張）· 灰色為對手未解鎖'
               : '選擇本場帶上場的特殊牌（整場只能發動 1 張）'}
@@ -126,20 +127,22 @@ export default function PreMatchSpecial() {
 
         <div className="pz-loadout-wrap">
           <div className="pz-loadout__header">
-            <span className="pz-loadout__label">出戰牌組（{sel.length}/{size}）</span>
+            <span className="pz-loadout__label">{fire ? `自選（${sel.length}/${size}）` : `出戰牌組（${sel.length}/${size}）`}</span>
             <span className="pz-loadout__tip">單擊看說明 · 雙擊選取</span>
           </div>
 
           <div className="pz-loadout">
-            {/* Left: the 3 carried slots (single-click a card to remove it);火力全開 5 格 = 3 + 2 兩欄 */}
+            {/* Left: the 3 carried slots (single-click a card to remove it);火力全開 5 格 = 自選 1~2 一欄 + 隨機 3~5 一欄 */}
             <div className={`pz-loadout__slots${fire ? ' pz-loadout__slots--fire' : ''}`}>
-              {Array.from({ length: size }, (_, i) => {
-                const card = SPECIAL_CARD_LIST.find((c) => c.id === sel[i])
+              {Array.from({ length: slotCount }, (_, i) => {
+                const card = i < size ? SPECIAL_CARD_LIST.find((c) => c.id === sel[i]) : undefined
                 return (
                   <div key={i} className="pz-loslot">
                     <span className="pz-loslot__pos">{i + 1}.</span>
                     {card ? (
                       <SpecialCard card={card} w={50} onSelect={() => toggle(card.id as SpecialCardId)} />
+                    ) : i >= size ? (
+                      <span className="pz-loslot__empty pz-loslot__rand" title="開局時隨機配" aria-label="隨機">?</span>
                     ) : (
                       <span className="pz-loslot__empty">空</span>
                     )}
@@ -171,7 +174,11 @@ export default function PreMatchSpecial() {
           </div>
         </div>
 
-        <Button size="sm" disabled={(fire ? sel.length < size : sel.length === 0) || waiting} onClick={() => confirmLoadout(sel)}>
+        <Button
+          size="sm"
+          disabled={(fire ? sel.length < size : sel.length === 0) || waiting}
+          onClick={() => confirmLoadout(fire ? fireFillRandom(sel, pool) : sel)} // 火力全開:按確認才抽另外 3 張
+        >
           {waiting ? '等待對手…' : '確認出戰'}
         </Button>
       </motion.div>

@@ -58,6 +58,31 @@ describe('achTracker — 對局中追蹤', () => {
     observeEngine({ ...createGame(12, 'p1'), phase: 'ended', winner: 'p1', winReason: 'line3', slots: own('111....') }, 'p1')
     expect(takeMatchEnd(true, noon).inc).toEqual({ shutoutWins: 1, line3Wins: 1 })
   })
+
+  it('線上 guest(盤面 seed 一律 0):再玩一場 / 下一間房還是會重新算', () => {
+    const g0 = { ...game([]), seed: 0 }
+    const own = (o: string) => g0.slots.map((s, i) => ({ ...s, owner: ({ '1': 'p2', '2': 'p1', '.': null } as const)[o[i] as '1' | '2' | '.'] }))
+    // 第一場:用讓我看看,三連線贏
+    observeEngine(g0, 'p2')
+    noteSpecial('spy')
+    observeEngine({ ...g0, slots: own('111....'), phase: 'ended', winner: 'p2', winReason: 'line3' }, 'p2')
+    expect(takeMatchEnd(true, noon).inc).toEqual({ shutoutWins: 1, line3Wins: 1, spyWins: 1 })
+    // 再玩一場(seed 一樣是 0):落後 2 枚後逆轉,7 格放滿
+    observeEngine(g0, 'p2')
+    observeEngine({ ...g0, slots: own('22.....') }, 'p2')
+    observeEngine({ ...g0, slots: own('2211221'), phase: 'ended', winner: 'p2', winReason: 'boardFull' }, 'p2')
+    expect(takeMatchEnd(true, noon).inc).toEqual({ comebackWins: 1, closeWins: 1 }) // 上一場的讓我看看不會帶過來
+  })
+
+  it('桌上的牌變少 = 新的一局(上一局沒結算也不會帶到這局)', () => {
+    const g0 = { ...game([]), seed: 0 }
+    const placed = g0.slots.map((s, i) => (i === 0 ? { ...s, p2: [c('S', 2)], p1: [c('H', 3)] } : s))
+    observeEngine({ ...g0, slots: placed }, 'p2')
+    noteSpecial('spy')
+    observeEngine(g0, 'p2') // 新的一局(桌上沒牌了)
+    observeEngine({ ...g0, slots: g0.slots.map((s) => ({ ...s, owner: 'p2' as const })), phase: 'ended', winner: 'p2', winReason: 'coins4' }, 'p2')
+    expect(takeMatchEnd(true, noon).inc.spyWins).toBeUndefined()
+  })
 })
 
 describe('achStats — profile 現況算的指標 / 連續簽到', () => {

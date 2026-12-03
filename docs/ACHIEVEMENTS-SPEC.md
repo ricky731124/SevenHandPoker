@@ -9,7 +9,7 @@
 | **一** | 骨架、新成就頁（橫式卡片＋分類頁籤＋詳情彈窗）、搬現有 10 個、白金／鑽石徽章與特效、領取＋補發、展示改成選「成就」 |
 | **二** | 對戰開場（VsIntro）顯示雙方展示徽章、結算畫面加一行「快要達成」 |
 | **三** | 每個分類挑 1～2 個代表做新成就（含隱藏成就），邊做邊萃取成 skill |
-| 另案 | 火力全開改「自選 2 張＋隨機補 3 張」（成就做完後再做） |
+| 另案 | 火力全開改「自選 2 張＋隨機補 3 張」（2026-12-03 做，規則在 LIMITED-ROOM-SPEC §6） |
 
 ### 第一階段實作狀態（2026-12-01，未 commit）
 
@@ -45,7 +45,8 @@
 
 ### 第三階段：事件層＋第一批 21 個成就（2026-12-02，未 commit）
 
-清單、名稱、判定、徽章說明看 `docs/ACHIEVEMENTS-BATCH3.md`。總分 45 → 130。資料庫規則不用改。
+清單、名稱、判定、徽章說明看成就總表 `docs/ACHIEVEMENTS.md`（2026-12-03 起取代 BATCH3，程式產生、測試保證跟畫面一致）。總分 45 → 130。資料庫規則不用改。
+- **2026-12-03 雙分頁連線實測修正**：線上 guest 的盤面 seed 一律是 0 → `achTracker` 改成「seed 變／已結算又來未結束盤面／桌上牌變少」都算新的一局；另外修了舊 bug：線上結算用房號去重，同房「再玩一場」和撞號的新房都不記戰績 → `room.ts unmarkMatchSettled`（建立／加入房、再玩一場開新局時清；斷線重連不清）。
 - **規則**（純函式）`game/achRules.ts`：`bestHandCategory`（整手牌最大牌型，只看真牌）、`swapImproved`／`drawImproved`、`isRoyalFlush`、`lucky777`、`coinDeficit`、`matchEndIncrements`（結算要 +1 的 stats key）、`timeOfDayKey`。
 - **對局中追蹤**（只在記憶體）`state/achTracker.ts`：`observeEngine` 看每個 engine（seed 變 = 新局重來；同一物件不重算），`noteSpecial` 記自己發動的偷天換日／偷窺／讓我看看，`takeMatchEnd` 結算拿計數（拿過標 `taken`，同局第二次只剩時間類）。gameStore 檔尾一個 `subscribe` 餵所有 engine 變化（回放／觀戰跳過）；guest 是先結算才 set engine → 結算前先 `achObserve` 一次。
 - **寫入**：對局中事件 → `platformStore.reportAchEvents`，先累積在記憶體 `pendingAch`，跨門檻才立刻寫（連同之前累積的）＋通知；其餘在 `recordMatchResult` 跟戰績一起寫一次（§4）。`recordMatchResult` 一開頭（第一個 await 前）`takeMatchEnd`；`silentDaily`（開 app 補判）不拿。新 stats：`pvpLoseStreak`、`soloStreak`／`soloBestStreak`、`bounceBack`、各成就計數 key。

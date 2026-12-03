@@ -30,10 +30,10 @@ import type { Suit } from '../game/cards'
 import { hidesPushPos, jokerCapOf, usesSpecials, type LimitedMode } from '../game/limited'
 import type { GameMode } from './appStore'
 import type { Role } from '../net/room'
-import { setOpenMatch, clearOpenMatch, isMatchSettled, markMatchSettled } from '../net/room'
+import { setOpenMatch, clearOpenMatch, isMatchSettled, markMatchSettled, unmarkMatchSettled } from '../net/room'
 import type { Intent, LiveSel, SpecExtras } from '../net/sync'
 import type { DanmakuMsg } from '../net/spectate'
-import { ALL_SPECIAL_CARD_IDS, FIRE_LOADOUT, LOADOUT_SIZE, firePool, firePoolSize, getSpecialCard, unlockedCount, type SpecialCardId } from '../game/specialCards'
+import { ALL_SPECIAL_CARD_IDS, FIRE_LOADOUT, FIRE_PICK, LOADOUT_SIZE, firePool, firePoolSize, getSpecialCard, unlockedCount, type SpecialCardId } from '../game/specialCards'
 import { recordingRng, suitMove, type Move, type ReplayFrame } from '../game/replay'
 import { recordBotResult, releaseLeasedBot } from '../net/bots'
 import { startBroadcast, type Broadcaster } from '../net/broadcast'
@@ -1170,6 +1170,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const engine = v.engine
     // A fresh engine after we'd already ended = the host started a rematch.
     const newGame = prev.endOpen && engine.winner === null && engine.phase !== 'ended'
+    if (newGame && prev.online?.code) unmarkMatchSettled(prev.online.code) // 再玩一場 → 新一場的結果要能記
     let showdownOpen = false
     if (engine.phase === 'showdown' && engine.lastShowdown) {
       showdownOpen = prev.guestAckSlot !== engine.lastShowdown.slot
@@ -1305,6 +1306,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   rematchStart: () => {
     const { online, special, loadout } = get()
     if (!online) return
+    unmarkMatchSettled(online.code) // 同房號的新一場 → 這場的結果要能記(以前被上一場的結算標記擋掉)
     const firstPicker: PlayerId = Math.random() < 0.5 ? 'p1' : 'p2'
     // Online rematch is host-run too → host (p1) wins ties.
     const engine = createGame(randomSeed(), firstPicker, 'p1', get().limitedMode)
@@ -1601,8 +1603,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     sfx.click()
     const { online, limitedMode } = get()
     const fire = usesSpecials(limitedMode)
+    // 火力全開:ids = 自選 2 張(前面)+ 隨機 3 張(PreMatchSpecial 按確認時抽,fireFillRandom)
     const loadout = ids.slice(0, fire ? FIRE_LOADOUT : LOADOUT_SIZE)
-    if (fire) void usePlatformStore.getState().saveFireLoadout(loadout) // 下次進火力全開預設帶這組
+    if (fire) void usePlatformStore.getState().saveFireLoadout(loadout.slice(0, FIRE_PICK)) // 只存自選的 2 張,下次預設帶這 2 張
     if (online) {
       // B barrier: tell the peer I'm ready; advance only when BOTH are (setLoadoutReady).
       set({ loadout, loadoutWaiting: true })

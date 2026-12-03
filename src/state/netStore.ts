@@ -7,6 +7,7 @@ import {
   saveSession,
   subscribeRoom,
   getClientId,
+  unmarkMatchSettled,
   type Role,
   type Room,
   type RoomType,
@@ -50,6 +51,7 @@ export const useNetStore = create<NetStore>((set, get) => ({
     set({ phase: 'connecting', error: null, role: 'host', code: null, room: null })
     try {
       const { code } = await createRoom(usePlatformStore.getState().uid, roomType, timeLimit, origin, limitedMode)
+      unmarkMatchSettled(code) // 新房間:3 碼房號可能跟以前結算過的房間撞號
       saveSession(code, 'host')
       const unsub = subscribeRoom(code, (room) => update(set, get, room))
       const presence = maintainPresence(code, 'host')
@@ -65,6 +67,7 @@ export const useNetStore = create<NetStore>((set, get) => ({
     set({ phase: 'connecting', error: null, role: 'guest', code, room: null })
     try {
       await joinRoom(code, usePlatformStore.getState().uid)
+      unmarkMatchSettled(code) // 新房間:3 碼房號可能跟以前結算過的房間撞號
       saveSession(code, 'guest')
       const unsub = subscribeRoom(code, (room) => update(set, get, room))
       const presence = maintainPresence(code, 'guest')

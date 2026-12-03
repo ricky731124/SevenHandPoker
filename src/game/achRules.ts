@@ -1,5 +1,5 @@
 /**
- * 第三階段成就的判定規則(2026-12-02,docs/ACHIEVEMENTS-BATCH3.md)。純函式,不碰 React / Firebase;
+ * 第三階段成就的判定規則(2026-12-02,成就總表 docs/ACHIEVEMENTS.md)。純函式,不碰 React / Firebase;
  * 對局中怎麼觀察 engine 在 src/state/achTracker.ts,寫入在 platformStore。
  */
 import type { Card } from './cards'

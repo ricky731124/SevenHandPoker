@@ -44,9 +44,25 @@ export function resetAchTracker(): void {
   t = fresh(null, 'p1')
 }
 
+/** 桌上已經放了幾張牌(同一局只會變多)。 */
+const placedCount = (e: GameState): number => e.slots.reduce((n, s) => n + s.p1.length + s.p2.length, 0)
+
+/**
+ * 是不是新的一局。⚠️ 不能只看 seed:線上 guest 拿到的盤面 seed 一律是 0(sync.ts 不傳),
+ * 只看 seed 的話 guest 的再玩一場 / 下一間房都會被當成同一局(2026-12-03 雙分頁實測抓到)。
+ *  - seed 變了(單機、房主)
+ *  - 這局已經結算過,又來了一個還沒結束的盤面(再玩一場、下一間房)
+ *  - 桌上的牌變少(新的一局才會)
+ */
+function isNewMatch(e: GameState): boolean {
+  if (e.seed !== t.seed) return true
+  if (t.taken && e.phase !== 'ended') return true
+  return !!t.last && placedCount(e) < placedCount(t.last)
+}
+
 /** 看到一個新的 engine。回傳這一刻要 +1 的 stats key(沒有 = 空陣列)。同一個 engine 物件重複餵 → 不重算。 */
 export function observeEngine(e: GameState, me: PlayerId): string[] {
-  if (e.seed !== t.seed) t = fresh(e.seed, me) // 新的一局(含再來一局)
+  if (isNewMatch(e)) t = fresh(e.seed, me) // 新的一局(含再來一局)
   if (e === t.last) return []
   const prev = t.last
   t.last = e
@@ -84,6 +100,9 @@ export function noteSpecial(card: SpecialCardId): void {
   else if (card === 'peek') t.peekPending = true
   else if (card === 'spy') t.usedSpy = true
 }
+
+/** 測試 / 除錯用:目前追蹤狀態的快照(特殊卡有沒有記到 → swapPending / peekPending / usedSpy)。 */
+export const debugTrack = () => ({ ...t, last: !!t.last, shown: [...t.shown] })
 
 /** 這場最後看到的 engine(限定房判定用)。 */
 export const trackedEngine = (): GameState | null => t.last

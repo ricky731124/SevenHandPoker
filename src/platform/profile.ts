@@ -84,7 +84,7 @@ export interface Profile {
     achievements: Record<string, number>
     emojis: Record<string, true>
   }
-  /** fireCards:限定房「火力全開」上次帶的 5 張(跟特殊房的 specialCards 分開存,LIMITED-ROOM-SPEC §6) */
+  /** fireCards:限定房「火力全開」上次自選的 2 張(2026-12-03 前存 5 張 → 讀的時候取前 2;跟特殊房的 specialCards 分開存,LIMITED-ROOM-SPEC §6) */
   equipped: { avatar: string; achievements: string[]; specialCards: string[]; fireCards?: string[] }
   stats: Record<string, number>
   /** 成就達成時間:achAt[famId][tier] = ms(2026-12 前達成的沒有 → 顯示「早期達成」)。 */
@@ -275,7 +275,7 @@ export async function setSpecialLoadout(uid: string, ids: string[]): Promise<voi
   await update(ref(db(), `users/${uid}/equipped`), { specialCards: ids })
 }
 
-/** 火力全開的出戰牌組(equipped.fireCards,5 張)。 */
+/** 火力全開自選的牌(equipped.fireCards,2 張;另外 3 張每場隨機,不存)。 */
 export async function setFireLoadout(uid: string, ids: string[]): Promise<void> {
   await update(ref(db(), `users/${uid}/equipped`), { fireCards: ids })
 }

@@ -7,7 +7,7 @@ import { fireChooseSpecial, fireLearn, fireLoadout, suitPlayCheck } from './fire
 import { limitedPick, limitedPlace } from './limitedAI'
 import { buildFrames, recordingRng, suitMove, type Move } from './replay'
 import { mulberry32 } from './rng'
-import { FIRE_LOADOUT, FIRE_MIN_POOL, FIRE_USES, SPECIAL_CARD_LIST, firePool, firePoolSize, getSpecialCard, unlockedCount, type SpecialCardId } from './specialCards'
+import { FIRE_LOADOUT, FIRE_MIN_POOL, FIRE_PICK, FIRE_USES, SPECIAL_CARD_LIST, fireFillRandom, firePool, firePoolSize, getSpecialCard, unlockedCount, type SpecialCardId } from './specialCards'
 import {
   applyDraw,
   applyPick,
@@ -152,6 +152,25 @@ describe('火力全開電腦帶卡', () => {
         if (main === 'attack') expect(l[0]).toBe('swap')
         if (main === 'balance') expect(l[0]).toBe('spy')
       }
+  })
+
+  it('玩家帶卡(2026-12-03):自選 2 張放前面 + 卡池其他卡隨機補到 5 張,不重複、每次重抽', () => {
+    const rng = mulberry32(7)
+    const pool = firePool(FIRE_MIN_POOL)
+    const seen = new Set<string>()
+    for (let i = 0; i < 300; i++) {
+      const l = fireFillRandom(['explode', 'spy'], pool, rng)
+      expect(l.length).toBe(FIRE_LOADOUT)
+      expect(new Set(l).size).toBe(FIRE_LOADOUT)
+      expect(l.slice(0, FIRE_PICK)).toEqual(['explode', 'spy'])
+      expect(l.every((id) => pool.includes(id))).toBe(true)
+      seen.add(l.slice(FIRE_PICK).sort().join(','))
+    }
+    expect(seen.size).toBeGreaterThan(20) // 隨機的 3 張真的會變
+    // 選了卡池外 / 重複 / 超過 2 張 → 只留卡池裡的前 2 張,其餘隨機
+    const odd = fireFillRandom(['spy', 'spy', 'nope' as SpecialCardId, 'swap', 'peek'], pool, rng)
+    expect(odd.slice(0, FIRE_PICK)).toEqual(['spy', 'swap'])
+    expect(new Set(odd).size).toBe(FIRE_LOADOUT)
   })
 
   it('每種打法剛好 2 張固定卡,花色卡全是中立', () => {

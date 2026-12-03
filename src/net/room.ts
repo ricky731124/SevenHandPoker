@@ -441,6 +441,20 @@ export function markMatchSettled(code: string): void {
     /* ignore */
   }
 }
+/**
+ * 同一個房號開始「新的一場」→ 拿掉已結算標記(2026-12-03 修)。settled 是用房號去重,
+ * 以前「再玩一場」(同房號)和之後剛好拿到同一個 3 碼房號的新房間,結果都會被當成已結算而不記。
+ * 只在確定是新一局時呼叫:建立 / 加入房間、房主開再玩一場、guest 收到再玩一場的新盤面。
+ * 斷線重連 / 重新整理接回同一場不呼叫 → 同一場仍然只算一次。
+ */
+export function unmarkMatchSettled(code: string): void {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SETTLED_KEY) || '[]') as string[]
+    if (arr.includes(code)) localStorage.setItem(SETTLED_KEY, JSON.stringify(arr.filter((c) => c !== code)))
+  } catch {
+    /* ignore */
+  }
+}
 
 /**
  * Keep this client's presence alive across reconnects. On every (re)connect it

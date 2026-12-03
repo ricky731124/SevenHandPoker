@@ -61,14 +61,27 @@
   }
 }
 
-/* 火力全開:出戰欄 5 格 = 1~3 一欄、4~5 在右邊第二欄(LIMITED-ROOM-SPEC §6)。 */
+/* 火力全開:出戰欄 5 格 = 自選 1~2 一欄、隨機 3~5 在右邊第二欄(LIMITED-ROOM-SPEC §6,2026-12-03)。 */
 .prematch .pz-loadout__slots--fire {
   width: auto;
   display: grid;
+  grid-template-columns: 96px 96px;
   grid-template-rows: repeat(3, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: 96px;
   column-gap: 6px;
   row-gap: 4px;
   align-content: start;
+}
+.prematch .pz-loadout__slots--fire > :nth-child(1) { grid-area: 1 / 1; }
+.prematch .pz-loadout__slots--fire > :nth-child(2) { grid-area: 2 / 1; }
+.prematch .pz-loadout__slots--fire > :nth-child(3) { grid-area: 1 / 2; }
+.prematch .pz-loadout__slots--fire > :nth-child(4) { grid-area: 2 / 2; }
+.prematch .pz-loadout__slots--fire > :nth-child(5) { grid-area: 3 / 2; }
+/* 火力全開 3~5 格:開局隨機配,只放一個粗體問號,跟「空」做出區別 */
+.prematch .pz-loslot__rand {
+  border-color: #c98a3c;
+  background: rgba(201, 138, 60, 0.12);
+  color: #b0702a;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
 }

@@ -199,9 +199,22 @@ export const ALL_SPECIAL_CARD_IDS: SpecialCardId[] = SPECIAL_CARD_LIST.map((c) =
 /** Carry this many into a match; only one may be activated (SPEC §15). */
 export const LOADOUT_SIZE = 3
 
-/** 限定房「火力全開」(LIMITED-ROOM-SPEC §6):帶 5 張、整場用 3 次、每回合最多 1 張、每張只能用一次。 */
+/** 限定房「火力全開」(LIMITED-ROOM-SPEC §6):帶 5 張(玩家自選 2 + 隨機 3)、整場用 3 次、每回合最多 1 張、每張只能用一次。 */
 export const FIRE_LOADOUT = 5
 export const FIRE_USES = 3
+/** 火力全開:玩家自己選幾張,其他(FIRE_LOADOUT − FIRE_PICK 張)按確認時從卡池隨機配,每場重抽(使用者 2026-12-03)。電腦照舊自己挑滿 5 張。 */
+export const FIRE_PICK = 2
+
+/**
+ * 火力全開帶進場的 5 張 = 自己選的(最多 FIRE_PICK 張,放前面)+ 卡池裡其他卡隨機補滿。
+ * 前 FIRE_PICK 張就是玩家選的 → 存「上次帶的」只存這幾張。
+ */
+export function fireFillRandom(chosen: readonly SpecialCardId[], pool: readonly SpecialCardId[], rng: () => number = Math.random): SpecialCardId[] {
+  const out = [...new Set(chosen)].filter((id) => pool.includes(id)).slice(0, FIRE_PICK)
+  const rest = pool.filter((id) => !out.includes(id))
+  while (out.length < FIRE_LOADOUT && rest.length) out.push(rest.splice(Math.floor(rng() * rest.length), 1)[0])
+  return out
+}
 
 /**
  * 火力全開卡池(使用者 2026-11-01):照解鎖順序(SPECIAL_CARD_LIST 的順序 = 起始卡 + 第 1、2、3… 關)

@@ -54,7 +54,7 @@ export type AchMetric =
   | 'quads'
   | 'straightFlush'
   | 'sfDuel'
-  // ── 第三階段(2026-12-02,docs/ACHIEVEMENTS-BATCH3.md)──
+  // ── 第三階段(2026-12-02;現況清單看成就總表 docs/ACHIEVEMENTS.md)──
   | 'ghostWins'
   | 'blankWins'
   | 'mixedWins'
@@ -293,7 +293,7 @@ export const ACHIEVEMENTS: AchFamily[] = [
   {
     id: 'royalFlush', name: '皇家禮炮', icon: 'royalFlush', metric: 'royalFlush', category: 'hand', kind: 'count',
     short: '最大的一手牌', detail: `送出一疊同花色的 10、J、Q、K、A（鬼牌不算，花色卡改出來的算）。${NO_LIMITED}`,
-    thresholds: [1], scope: 'all', desc: () => '打出同花大順', hidden: { hint: '最高貴的那一手' },
+    thresholds: [1], scope: 'all', desc: () => '打出同花大順', hidden: { hint: '最強的牌型' },
   },
   // ── 特殊卡(火力全開也算)──
   {
@@ -350,6 +350,48 @@ export const ACHIEVEMENTS: AchFamily[] = [
     thresholds: [1], scope: 'all', desc: () => '清晨完成一場對戰', limitedOk: true, hidden: { hint: '早起的鳥兒有蟲吃' },
   },
 ]
+
+/**
+ * 每個成就的徽章畫了什麼(一句話)。成就總表 docs/ACHIEVEMENTS.md 的「徽章」欄就是這裡,
+ * 加新成就畫新徽章前先看這張表,避免跟現有的元素重複(/new-achievement skill)。
+ * 徽章本體在 ui/components/Badge.tsx,改圖要兩邊一起改。
+ */
+export const ACH_BADGE: Record<string, string> = {
+  rookie: '破土的嫩芽',
+  firstWin: '獎盃（杯身一顆小星）',
+  quickMatch: '兩張撲克牌扇形交疊',
+  games: '交叉雙劍',
+  wins: '飄揚的旗，旗上寫「勝」',
+  streak: '數字 3+ / 5+ / 10+ / 15+ / 25+（依階數）',
+  soloGames: '機器人頭',
+  soloWins: '「AI」字樣',
+  ghostWins: '戴皇冠的小鬼',
+  blankWins: '孔明羽扇',
+  mixedWins: '柯南方框眼鏡＋十字亮光',
+  fireWins: '大砲＋砲口火花',
+  soloStreak: '被打到 X 眼的機器人',
+  bounceBack: '往下撞底再彈上去的箭頭',
+  comebackWins: '古代戰場的牛角號響起',
+  shutoutWins: '鎖頭上寫 0',
+  line3Wins: '三枚金幣斜連一線',
+  closeWins: '千鈞一髮：細線吊著一把劍＋冷汗',
+  flush: '六瓣花',
+  fullHouse: '房子（門＋煙囪）',
+  quads: '火車軌道',
+  straightFlush: '郵輪（大船入港）',
+  sfDuel: '一座橋',
+  royalFlush: '皇冠',
+  swapLuck: '雲＋三滴雨',
+  peekLuck: '點亮的蠟燭',
+  spyWins: '眼睛，瞳孔是黑桃',
+  stagesCleared: '城池（城牆＋城樓＋城門）插方旗',
+  richDiamonds: '大鑽石',
+  paidStickers: '冊子上貼一張笑臉',
+  signin: '月曆打勾',
+  lucky777: '「777」字樣',
+  nightOwl: '貓頭＋彎月',
+  earlyBird: '日出＋一隻小鳥',
+}
 
 /** True if a showdown pits a straight flush against a straight flush (either side
  *  may win). Drives the 狹路相逢 achievement — needs BOTH revealed piles. */

@@ -129,7 +129,7 @@ function FireDemo() {
     <div className="tie-steps">
       <div className="tie-step">
         <div className="tie-step__title">
-          ① 帶 5 張，整場用 3 張<span className="tie-step__note">哪 3 張你自己決定</span>
+          ① 帶 5 張，整場用 3 張<span className="tie-step__note">自選 2 張＋隨機 3 張</span>
         </div>
         <div className="tie-step__row fire-demo__row">
           {five.map((id, k) => (
