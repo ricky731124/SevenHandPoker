@@ -1,11 +1,12 @@
 import { Howl, Howler } from 'howler'
 import { useAppStore } from '../state/appStore'
+import { onMatchEnd, onMatchStart } from './music'
 
 /**
  * SFX via Howler, playing real files from public/sounds/ (Kenney CC0 foley +
  * freesound.org CC0 jingles). All sources are normalised/trimmed offline by
  * scripts/build-sfx.mjs into a single .mp3 set (universal: desktop/Android/iOS).
- * Background music is separate (user supplies via Suno later).
+ * Background music lives in ./music.ts; 開局發牌 / 勝負音效順便通知它(不管音效開不開都會通知)。
  */
 
 type Name =
@@ -93,7 +94,7 @@ export const sfx = {
   click: () => play('click'),
   hover: () => play('hover'),
   select: () => play('select'),
-  deal: () => play('deal'),
+  deal: () => { onMatchStart(); play('deal') }, // 開局發牌 → 背景音樂回來(再來一局)
   draw: (count?: number) => playDraw(count),
   place: () => play('place'),
   coin: () => play('coin'),
@@ -101,8 +102,8 @@ export const sfx = {
   coinFail: () => play('coinFail'),
   showdown: () => play('showdown'),
   battle: () => play('battle'),
-  win: () => play('win'),
-  lose: () => play('lose'),
+  win: () => { onMatchEnd(); play('win') }, // 勝負音效 → 背景音樂淡出
+  lose: () => { onMatchEnd(); play('lose') },
   special: () => play('special'),
   reward: () => play('reward'),
   achievement: () => play('achievement'),

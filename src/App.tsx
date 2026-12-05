@@ -31,6 +31,7 @@ import { INSTALL_TEXT } from './ui/splash/guides'
 import { isInAppBrowser, isStandalone, usePwaStore } from './platform/pwa'
 import { useToastStore } from './state/toastStore'
 import { useStageMapPreload } from './ui/hooks/useStageMapPreload'
+import { useMusicScene } from './ui/hooks/useMusicScene'
 
 /** 冷開(從零打開、重整)先看開場頁。內建瀏覽器看的是導出教學,不給開場頁。
  *  截圖工具(scripts/layout)開發模式下可用 window.__shpNoSplash 跳過。 */
@@ -79,6 +80,7 @@ export default function App() {
   const Current = screens[screen]
   const uid = usePlatformStore((s) => s.uid)
   useStageMapPreload() // 關卡地圖：先載接下來要打的那關，其他已解鎖的進主線才慢慢載
+  useMusicScene() // 背景音樂:主畫面 / 對決(依時段)/ 主線
 
   const [splash, setSplash] = useState(showSplashAtBoot)
   // 開場頁還開著就被帶去別的畫面(斷線重連、本地局續玩)→ 直接收起,不擋著正在進行的牌局

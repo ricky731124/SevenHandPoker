@@ -42,7 +42,7 @@ export default function Settings() {
       <div className="panel__scroll">
         <div className="settings__row">
           <label>音樂</label>
-          <Toggle on={settings.music} onChange={(v) => update({ music: v })} disabled />
+          <Toggle on={settings.music} onChange={(v) => update({ music: v })} enableSuccess />
         </div>
         <div className="settings__row">
           <label>音效</label>

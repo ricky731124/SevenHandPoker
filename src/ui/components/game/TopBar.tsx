@@ -100,7 +100,7 @@ export default function TopBar() {
           <>
             <div className="settings__row">
               <label>音樂</label>
-              <button className="settings__chip" disabled>
+              <button className="settings__chip settings__chip--on" onClick={() => { const on = !settings.music; update({ music: on }); if (on) sfx.success(); else sfx.click() }}>
                 {settings.music ? '開' : '關'}
               </button>
             </div>

@@ -17,7 +17,7 @@ export interface Settings {
 const SETTINGS_KEY = 'shp.settings'
 
 const defaultSettings: Settings = {
-  music: false,
+  music: true, // 2026-12-04 背景音樂上線,預設開
   musicVolume: 0.5,
   sfx: true,
   sfxVolume: 0.7,
@@ -25,10 +25,22 @@ const defaultSettings: Settings = {
   table: 'red-velvet',
 }
 
+/** 音樂上線前,舊玩家存下的 settings 裡 music 一定是 false(當時開關鎖著、預設關)。
+ *  第一次載入新版時強制改成開一次;之後玩家自己關掉就尊重他。 */
+const MUSIC_ON_MIGRATED = 'shp.musicOnV1'
+
 function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
-    if (raw) return { ...defaultSettings, ...JSON.parse(raw) }
+    const s: Settings = raw ? { ...defaultSettings, ...JSON.parse(raw) } : { ...defaultSettings }
+    if (!localStorage.getItem(MUSIC_ON_MIGRATED)) {
+      localStorage.setItem(MUSIC_ON_MIGRATED, '1')
+      if (raw && !s.music) {
+        s.music = true
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(s))
+      }
+    }
+    return s
   } catch {
     /* ignore */
   }

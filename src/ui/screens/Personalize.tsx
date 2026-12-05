@@ -460,7 +460,10 @@ function SettingsTab() {
       <AccountSettingsRows />
       <div style={row}>
         <label style={{ fontSize: 16, color: 'var(--wood-800,#4a3418)', fontFamily: 'var(--font-display)' }}>音樂</label>
-        <span style={{ fontSize: 13, color: 'var(--wood-600,#8a6a3e)' }}>即將開放</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button style={chip(settings.music)} onClick={() => { sfx.success(); update({ music: true }) }}>開</button>
+          <button style={chip(!settings.music)} onClick={() => { sfx.click(); update({ music: false }) }}>關</button>
+        </div>
       </div>
       <div style={row}>
         <label style={{ fontSize: 16, color: 'var(--wood-800,#4a3418)', fontFamily: 'var(--font-display)' }}>音效</label>
