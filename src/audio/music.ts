@@ -22,13 +22,14 @@ export type MusicScene = 'lobby' | 'duel' | 'boss'
 
 /** 音樂整體比音效小:-18 LUFS 的檔 × MUSIC_BASE × 每首比例 × 設定音量(預設 0.5)。
  *  MUSIC_BASE = 第一版的係數;每首比例是使用者手機實聽後定的「第一版的幾成」。
- *  12/04 全部 7 成 → 12/05 全部 5 成、6 成 → 12/05 玩過主線 + 快配後分開定:主線 6 成、夜晚 5 成、主畫面和白天 4 成 5。 */
+ *  12/04 全部 7 成 → 12/05 全部 5 成、6 成 → 12/05 玩過主線 + 快配後分開定:主線 6 成、夜晚 5 成、主畫面和白天 4 成 5
+ *  → 12/07 再調:主線 6 成、夜晚 4 成 5、主畫面和白天 4 成。 */
 const MUSIC_BASE = 0.45
 const TRACK_LEVEL: Record<MusicTrack, number> = {
   boss: 0.6,
-  'duel-night': 0.5,
-  lobby: 0.45,
-  'duel-day': 0.45,
+  'duel-night': 0.45,
+  lobby: 0.4,
+  'duel-day': 0.4,
 }
 const trackGain = (t: MusicTrack) => MUSIC_BASE * (TRACK_LEVEL[t] ?? 0.5)
 const FADE_IN_FIRST = 1.5 // 進遊戲第一次淡入(秒)
