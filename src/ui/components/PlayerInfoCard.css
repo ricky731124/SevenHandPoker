@@ -20,6 +20,52 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* 好友按鈕(FRIENDS-SPEC §2.3):頭像名字的右邊 */
+.pic__friend {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+/* 從加好友連結點進來:加好友鈕淺淺呼吸,跟開場「進入遊戲」同一套(Splash.css splash-breathe) */
+.pic__breathe { display: inline-flex; }
+.pic__breathe > .woodbtn { animation: splash-breathe 2.4s ease-in-out infinite; }
+.pic__friend-tag {
+  font-weight: 800;
+  color: #2f7a24;
+  white-space: nowrap;
+}
+.pic__more-wrap { position: relative; }
+.pic__more {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--wood-edge, #6d3f1c);
+  background: #fff4dc;
+  color: var(--wood-text, #5a2a0c);
+  font-weight: 900;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pic__more-item {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 2;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 2px solid #a8322a;
+  background: #fff;
+  color: #c0392b;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
 .pic__name {
   font-family: var(--font-display);

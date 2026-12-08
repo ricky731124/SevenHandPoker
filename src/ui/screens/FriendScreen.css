@@ -1,0 +1,257 @@
+/* 好友畫面(FRIENDS-SPEC §2.2)。骨架沿用賽事回放清單(.panel--rp:隱藏滾軸 / 疊在主畫面上);
+   這裡只補列內容、按鈕、找朋友頁的代碼框與搜尋框。 */
+
+.fr-tabn {
+  display: inline-block;
+  min-width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.3em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: #e5322d;
+  color: #fff;
+  font-size: 0.8em;
+  line-height: 1.25em;
+  text-align: center;
+  vertical-align: 0.1em;
+}
+
+.fr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.fr-row {
+  cursor: pointer;
+  gap: 9px;
+}
+@container app (max-width: 760px) {
+  .fr-row > * { zoom: 0.92; }
+}
+.fr-ava {
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  border: 2px solid var(--wood-edge, #6d3f1c);
+  box-shadow: 0 0 0 2px #fff4dc; /* 白邊,頭像從木紋裡跳出來 */
+  object-fit: cover;
+  flex: none;
+  background: #e9d2a6;
+}
+.fr-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* 好友列:名字和狀態同一排、底部對齊 */
+.fr-id--inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+.fr-id--inline .fr-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: clamp(16px, 2cqw, 20px);
+}
+.fr-id--inline .fr-st { flex: none; }
+.fr-name {
+  font-weight: 800;
+  font-size: clamp(14px, 1.7cqw, 17px);
+  color: var(--wood-text, #5a2a0c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fr-sub,
+.fr-st {
+  font-size: clamp(12px, 1.45cqw, 14px);
+  font-weight: 700;
+  color: rgba(90, 42, 12, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fr-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* 狀態點:一律白框,跟木紋分開(12-08:在線螢光綠 / 對戰中亮紅 / 暫離亮藍 / 離線灰) */
+.fr-st i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #9a8a76;
+  border: 2px solid #fff;
+  box-sizing: border-box;
+  flex: none;
+  align-self: center;
+}
+.fr-st--online { color: #1d6b14; }
+.fr-st--online i { background: #45ff5c; }
+.fr-st--playing { color: #a3200f; }
+.fr-st--playing i { background: #ff3b2f; }
+.fr-st--away { color: #1559a8; }
+.fr-st--away i { background: #2f9bff; }
+
+.fr-btns {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fr-btn {
+  flex: none;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--wood-edge, #6d3f1c);
+  background: #fff4dc;
+  color: var(--wood-text, #5a2a0c);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(13px, 1.55cqw, 15px);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--wood-edge, #6d3f1c);
+}
+.fr-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--wood-edge, #6d3f1c); }
+.fr-btn:disabled { opacity: 0.5; cursor: default; }
+.fr-btn--go { background: linear-gradient(180deg, #ffd36b, #f2a93b); }
+.fr-btn--off { background: #d9cbb5; color: rgba(90, 42, 12, 0.55); box-shadow: none; }
+.fr-btn--line { background: #06c755; color: #fff; border-color: #048a3b; box-shadow: 0 2px 0 #048a3b; }
+.fr-tag {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(90, 42, 12, 0.12);
+  color: rgba(90, 42, 12, 0.7);
+  font-weight: 800;
+  font-size: clamp(13px, 1.5cqw, 15px);
+  white-space: nowrap;
+}
+
+.fr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 24px;
+  width: 100%;
+}
+
+/* ---- 找朋友 ---- */
+.fr-find {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.fr-mycode,
+.fr-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md, 12px);
+  border: 2px solid var(--parch-edge, #c9a36a);
+  background: rgba(255, 255, 255, 0.45);
+}
+/* 我的好友代碼:像一張票券(虛線內框 + 大字代碼) */
+.fr-mycode {
+  position: relative;
+  padding: 10px 14px;
+  border: 2px solid var(--wood-edge, #6d3f1c);
+  background: linear-gradient(180deg, #fff8e8, #f6deb0);
+  box-shadow: inset 0 0 0 3px #fff8e8, inset 0 0 0 4px rgba(138, 59, 18, 0.35), 0 2px 0 var(--wood-edge, #6d3f1c);
+}
+.fr-mycode__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 12px;
+}
+.fr-mycode__btns { flex: none; display: flex; gap: 6px; }
+.fr-mycode__label {
+  font-weight: 800;
+  color: var(--parch-text, #5a2a0c);
+  font-size: clamp(13px, 1.6cqw, 16px);
+  white-space: nowrap;
+}
+.fr-mycode__code {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3.2cqw, 32px);
+  letter-spacing: 0.16em;
+  color: #8a3b12;
+  text-shadow: 0 1px 0 #fff;
+}
+.fr-mycode__hint {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(90, 42, 12, 0.6);
+}
+.fr-search { position: relative; }
+.fr-search__icon {
+  position: absolute;
+  left: 24px;
+  width: 18px;
+  height: 18px;
+  color: rgba(90, 42, 12, 0.55);
+  pointer-events: none;
+}
+.fr-search .fr-input { padding-left: 36px; }
+.fr-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 2px solid var(--wood-edge, #6d3f1c);
+  background: #fffaf0;
+  color: var(--wood-text, #5a2a0c);
+  font-family: var(--font-display);
+  font-size: 17px; /* ≥16px:iOS 點下去不會自動放大 */
+  letter-spacing: 0.1em;
+  outline: none;
+}
+.fr-input::placeholder { letter-spacing: 0; color: rgba(90, 42, 12, 0.45); }
+/* 區塊標題:字 + 右邊一條細線 */
+.fr-section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 900;
+  color: var(--parch-text, #5a2a0c);
+  font-size: clamp(14px, 1.7cqw, 17px);
+  margin-top: 4px;
+}
+.fr-section::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(138, 59, 18, 0.35), rgba(138, 59, 18, 0));
+}
+
+/* ---- 小視窗(E5 提醒、刪好友確認) ---- */
+.fr-modal-msg {
+  margin: 0 0 14px;
+  text-align: center;
+  line-height: 1.6;
+  color: var(--parch-text, #5a2a0c);
+  font-weight: 700;
+}
+.fr-modal-btns {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}

@@ -6,7 +6,7 @@ import { BOTS_ONLINE } from '../game/bots'
  * 心跳式 presence（見 docs/SPECTATE-REPLAY-SPEC.md §2）。
  *
  * 每個分頁（連線）在 `presence/{uid}/{connId}` 下掛一個子節點 `{ lastActive }`，
- * 並在「分頁可見」時每 4 分鐘更新 lastActive；`onDisconnect().remove()` 讓乾淨關分頁
+ * 並在「分頁可見」時每 60 秒更新 lastActive（12-08 前是 4 分鐘）；`onDisconnect().remove()` 讓乾淨關分頁
  * 秒清。在線人數 = 「任一連線 lastActive 在最近 10 分鐘內」的 distinct uid 數 + BOTS_ONLINE。
  *
  * 為什麼用「每連線一個子節點」而非「每 uid 一個 lastActive」：雙開時關掉其中一個分頁，
@@ -18,8 +18,10 @@ import { BOTS_ONLINE } from '../game/bots'
 
 /** 任一連線 lastActive 在此窗口內即算在線（也給 cards.fetchIsOnline 用）。 */
 export const ONLINE_WINDOW_MS = 10 * 60 * 1000 // 10 分鐘
-/** 心跳更新間隔（僅在分頁可見時觸發）。窗口 10 分鐘 → 4 分鐘一次可容忍漏跳。 */
-const HEARTBEAT_MS = 4 * 60 * 1000 // 4 分鐘
+/** 心跳更新間隔（僅在分頁可見時觸發）。
+ *  12-08 從 4 分鐘改 60 秒:推播伺服器用「90 秒內有心跳、不是暫離」判斷「正在看遊戲畫面」
+ *  (iOS 凍結 App 時常來不及寫暫離,舊的 4 分鐘 / 10 分鐘會讓伺服器誤以為還在看、不推)。 */
+const HEARTBEAT_MS = 60 * 1000 // 60 秒
 /** 在線人數重算節奏：純本地計算（無 DB/網路），過期不觸發 DB 事件故輪詢重算。 */
 const RECOUNT_MS = 60 * 1000 // 60 秒
 
@@ -90,24 +92,48 @@ export function trackPresence(uid: string): () => void {
 
   const visible = () =>
     typeof document === 'undefined' || document.visibilityState === 'visible'
+  // busy = 在沒有觀戰的對局裡(N2);away = 分頁 / App 不在前景(好友系統 E4:暫離 → 邀請走手機推播)
+  const payload = () => ({
+    lastActive: serverTimestamp(),
+    ...(_busy ? { busy: true } : {}),
+    ...(visible() ? {} : { away: true }),
+  })
   const beat = () => {
     if (!connRef || !visible()) return
-    void set(connRef, { lastActive: serverTimestamp() })
+    void set(connRef, payload())
   }
+  _beatNow = () => { if (connRef) void set(connRef, payload()) } // 遊戲中旗標一變就立刻寫(不等心跳)
 
+  let firstConnect = true
   const unsubConnected = onValue(connectedRef, (snap) => {
     if (snap.val() !== true) return
     // Fresh child per (re)connection; auto-removed on disconnect.
     connRef = push(ref(db, `presence/${uid}`))
+    if (firstConnect) {
+      // 好友上線推播(E7):這次打開前離線多久、有沒有別的分頁 / 裝置正開著。
+      // 讀要在下面的寫入之前送出,才會拿到舊值。
+      firstConnect = false
+      const myKey = connRef.key
+      void Promise.all([get(cardLastOnline), get(ref(db, `presence/${uid}`))])
+        .then(([lo, pr]) => {
+          const now = Date.now()
+          const conns = (pr.val() ?? {}) as Record<string, { lastActive?: number } | true>
+          const otherLive = Object.entries(conns).some(([k, c]) => k !== myKey && c !== true && typeof c?.lastActive === 'number' && now - c.lastActive < ONLINE_WINDOW_MS)
+          resolveArrival({ uid, prevLastOnline: typeof lo.val() === 'number' ? (lo.val() as number) : null, otherLive })
+        })
+        .catch(() => {})
+    }
     void onDisconnect(connRef).remove()
-    void set(connRef, { lastActive: serverTimestamp() })
+    void set(connRef, payload())
     // card lastOnline (#5): stamp now + on disconnect.
     void onDisconnect(cardLastOnline).set(serverTimestamp())
     void set(cardLastOnline, serverTimestamp())
   })
 
   const timer = setInterval(beat, HEARTBEAT_MS)
-  const onVis = () => beat() // becoming visible → beat immediately (hidden → guarded no-op)
+  // 切前景 / 背景都立刻寫:前景 → 補心跳;背景 → 標 away(E4,不等心跳過期才讓好友知道他不在畫面前)。
+  // 背景之後就不再心跳,10 分鐘後照舊過期成離線(在線人數規則不變)。
+  const onVis = () => { if (connRef) void set(connRef, payload()) }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis)
 
   let stopped = false
@@ -119,9 +145,77 @@ export function trackPresence(uid: string): () => void {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis)
     if (connRef) void remove(connRef)
     if (_activeCleanup === cleanup) _activeCleanup = null
+    _beatNow = null
   }
   _activeCleanup = cleanup
   return cleanup
+}
+
+// ---- 剛上線(好友上線推播 E7)--------------------------------------------------------------
+export interface Arrival {
+  uid: string
+  /** 這次打開前的最後上線時間(沒有紀錄 = null) */
+  prevLastOnline: number | null
+  /** 打開時已經有別的分頁 / 裝置在線(那就不算「上線」) */
+  otherLive: boolean
+}
+let _arrival: Arrival | null = null
+const _arrivalWaiters: ((a: Arrival) => void)[] = []
+function resolveArrival(a: Arrival): void {
+  _arrival = a
+  for (const w of _arrivalWaiters.splice(0)) w(a)
+}
+/** 這個分頁第一次連上時的資訊(只算一次)。 */
+export function whenArrived(): Promise<Arrival> {
+  return _arrival ? Promise.resolve(_arrival) : new Promise((r) => _arrivalWaiters.push(r))
+}
+
+// ---- 遊戲中(好友系統 N2:沒有觀戰的對決都算遊戲中)------------------------------------
+let _busy = false
+let _beatNow: (() => void) | null = null
+/**
+ * 進 / 出「沒有觀戰的對局」(主線、人機練習…)時呼叫。寫在自己的 presence 連線上,
+ * 好友列表看到就顯示「遊戲中」、邀請鈕變灰。關分頁 / 斷線時整筆 presence 會被刪,不會殘留。
+ */
+export function setPresenceBusy(busy: boolean): void {
+  if (_busy === busy) return
+  _busy = busy
+  _beatNow?.()
+}
+
+export interface PresenceState {
+  online: boolean
+  busy: boolean
+  /** 所有在線的連線都不在前景(切背景 / 鎖屏 / 切走分頁)= 暫離(E4) */
+  away: boolean
+}
+
+/**
+ * 每個 uid 的在線 / 遊戲中狀態(跟在線人數同一套判定)。給好友列表用。
+ * presence 節點本來就被在線人數訂閱著,Firebase 會共用同一條監聽,不多花流量。
+ */
+export function subscribePresenceStates(cb: (m: Record<string, PresenceState>) => void): () => void {
+  const db = getDb()
+  type Conn = { lastActive?: number; busy?: boolean; away?: boolean } | true
+  let entries: Record<string, Record<string, Conn>> = {}
+  let offset = 0
+  let last = ''
+  const recompute = () => {
+    const now = Date.now() + offset
+    const out: Record<string, PresenceState> = {}
+    for (const [uid, conns] of Object.entries(entries)) {
+      const live = Object.values(conns ?? {}).filter(
+        (c): c is { lastActive: number; busy?: boolean; away?: boolean } => c !== true && typeof c?.lastActive === 'number' && now - c.lastActive < ONLINE_WINDOW_MS,
+      )
+      if (live.length) out[uid] = { online: true, busy: live.some((c) => c.busy === true), away: live.every((c) => c.away === true) }
+    }
+    const key = JSON.stringify(out)
+    if (key !== last) { last = key; cb(out) }
+  }
+  const unsubPresence = onValue(ref(db, 'presence'), (snap) => { entries = (snap.val() as typeof entries) ?? {}; recompute() }, () => cb({}))
+  const unsubOffset = onValue(ref(db, '.info/serverTimeOffset'), (snap) => { offset = (snap.val() as number) ?? 0; recompute() })
+  const timer = setInterval(recompute, RECOUNT_MS)
+  return () => { unsubPresence(); unsubOffset(); clearInterval(timer) }
 }
 
 /**

@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useAppStore } from './state/appStore'
 import { usePlatformStore } from './state/platformStore'
+import { useFriendStore } from './state/friendStore'
 import { tryReconnect, reconcileAbandonedMatch } from './net/netgame'
 import { resumeLocalMatch, reconcileAbandonedLocal } from './net/localResume'
 import { trackPresence } from './net/presence'
@@ -24,6 +25,7 @@ import TableBackground from './ui/components/TableBackground'
 import Toast from './ui/components/Toast'
 import AchievementToast from './ui/components/AchievementToast'
 import UpgradePrompt from './ui/components/UpgradePrompt'
+import FriendsLayer from './ui/components/FriendsLayer'
 import InAppBrowserGate from './ui/components/InAppBrowserGate'
 import Splash from './ui/splash/Splash'
 import TypingRotateTip from './ui/splash/TypingRotateTip'
@@ -110,6 +112,21 @@ export default function App() {
   // straight through. See PLATFORM-SPEC §4.1.
   useEffect(() => {
     usePlatformStore.getState().init()
+    // ?addfriend=代碼(FRIENDS-SPEC §2.2):一律先記下(就算接回牌局),回到主畫面、登入後才彈對方資訊卡;網址列清掉
+    {
+      const params = new URLSearchParams(window.location.search)
+      const addCode = params.get('addfriend')
+      // ?invite=邀請人 uid(點手機邀戰通知開 App;FRIENDS-SPEC §2.4):邀請還在 → 橫幅;過期 → 「回邀」
+      const inviteFrom = params.get('invite')
+      if (inviteFrom && /^[A-Za-z0-9]{10,40}$/.test(inviteFrom)) useFriendStore.setState({ pushInviteFrom: inviteFrom })
+      if (inviteFrom !== null) params.delete('invite')
+      if (addCode || inviteFrom !== null) {
+        if (addCode && /^[A-Za-z0-9-]{4,8}$/.test(addCode)) useAppStore.getState().setPendingAddFriend(addCode)
+        params.delete('addfriend')
+        const qs = params.toString()
+        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
+      }
+    }
     void (async () => {
       if (await tryReconnect()) return
       // §3.7 本地局重整 → 還原對局續玩(sessionStorage 快照)。
@@ -154,6 +171,8 @@ export default function App() {
       {/* 開場頁還在時先不放成就 / 獎勵通知(佇列保留),進主畫面才彈 → 上線補判的合併通知不會被開場頁吃掉 */}
       {!splash && <AchievementToast />}
       <UpgradePrompt />
+      {/* 好友:登入後訂閱、?addfriend= 連結、對戰邀請橫幅(FRIENDS-SPEC) */}
+      {!splash && <FriendsLayer />}
 
       {/* 開場頁:點擊開始、安卓全螢幕鎖橫、加主畫面 / 自動旋轉的提示卡(取代原本的橫幅和大廳小框) */}
       {splash && <Splash onStart={() => setSplash(false)} />}

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useFriendStore } from '../../state/friendStore'
 import { motion } from 'framer-motion'
 import { useAppStore } from '../../state/appStore'
 import { useCampaignStore } from '../../state/campaignStore'
@@ -48,10 +49,31 @@ export default function Menu() {
   // 主線紅點:開了新關卡,且之前開放的都過完(state/dots.ts);打開主線地圖就消失(ChapterMap)
   const campaignDot = dots.campaign
 
+  // 好友畫面按「邀請對戰」→ 共用這個建房選單(D5):標題「邀請 小明 對戰」、對手固定好友、按鈕「建立並邀請」
+  const inviteTarget = useFriendStore((s) => s.inviteTarget)
+  useEffect(() => {
+    if (inviteTarget) setDialog('create')
+  }, [inviteTarget])
+  const closeCreate = () => {
+    if (inviteTarget) {
+      useFriendStore.setState({ inviteTarget: null })
+      setDialog(null)
+    } else setDialog('start')
+  }
+
   // Confirm the create-match config → launch vs computer, or open a room for a friend.
   const confirmCreate = () => {
     if (!createReady) return
     ensureAccount()
+    if (inviteTarget) {
+      // 建房 → 等房畫面(Lobby 的 InviteWait)房號一出來就送邀請
+      const limitedNow = kind === 'limited' ? limitedModeNow() : null
+      useFriendStore.setState({ outInvite: inviteTarget, inviteTarget: null })
+      setDialog(null)
+      void net.create(kind!, time!, 'friend', limitedNow)
+      launchGame({ mode: 'host', special: kind === 'special', timeLimit: time! })
+      return
+    }
     const special = kind === 'special'
     // 限定房:玩法在開房這一刻決定(LIMITED-ROOM-SPEC §9),朋友房也照當天玩法
     const limited = kind === 'limited' ? limitedModeNow() : undefined
@@ -200,16 +222,25 @@ export default function Menu() {
       <LimitedRotaModal open={weekOpen} onClose={() => setWeekOpen(false)} today={limitedDayNow()} testMode={LIMITED_TEST_MODE} />
 
       {/* Create-match config: opponent · room type · time (each required), confirm */}
-      <Modal open={dialog === 'create'} onClose={() => setDialog('start')} onBack={() => setDialog('start')} title="建立房間" panelClass="menu-dialog" titleAction={rotaBtn}>
-        <CheckGroup
-          label="對手"
-          value={opponent}
-          onChange={setOpponent}
-          options={[
-            { value: 'ai', label: '對戰電腦' },
-            { value: 'friend', label: '對戰好友' },
-          ]}
-        />
+      <Modal
+        open={dialog === 'create'}
+        onClose={closeCreate}
+        onBack={closeCreate}
+        title={inviteTarget ? `邀請 ${inviteTarget.name} 對戰` : '建立房間'}
+        panelClass="menu-dialog"
+        titleAction={rotaBtn}
+      >
+        {!inviteTarget && (
+          <CheckGroup
+            label="對手"
+            value={opponent}
+            onChange={setOpponent}
+            options={[
+              { value: 'ai', label: '對戰電腦' },
+              { value: 'friend', label: '對戰好友' },
+            ]}
+          />
+        )}
         <CheckGroup
           label="房型"
           value={kind}
@@ -231,11 +262,11 @@ export default function Menu() {
         />
         <Button
           full
-          icon={opponent === 'friend' ? <IconDice /> : <IconRobot />}
+          icon={inviteTarget || opponent === 'friend' ? <IconDice /> : <IconRobot />}
           disabled={!createReady}
           onClick={confirmCreate}
         >
-          {opponent === 'friend' ? '建立房間' : '開始對戰'}
+          {inviteTarget ? '建立並邀請' : opponent === 'friend' ? '建立房間' : '開始對戰'}
         </Button>
       </Modal>
 

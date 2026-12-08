@@ -1,0 +1,13 @@
+# 七手撲克推播伺服器(FRIENDS-SPEC §4)。部署:在 worker/ 裡 `npx wrangler@3 deploy`
+# 公司網路先設 $env:NODE_EXTRA_CA_CERTS="$env:USERPROFILE\.certs\csc-root.pem"
+name = "shp-push"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[vars]
+FB_PROJECT_ID = "seven-hand-poker-3d2e0"
+FB_DB_URL = "https://seven-hand-poker-3d2e0-default-rtdb.asia-southeast1.firebasedatabase.app"
+VAPID_PUBLIC_KEY = "BDvPz3aRG1WmiTQ29va5sG04gC_3GnatwvNl3eA6X427ckzCELu2vsuBzPD4O0aRRlif4DNyG7_sJmPGpDDcMNo"
+VAPID_SUBJECT = "https://ricky731124.github.io/SevenHandPoker/"
+# 私鑰:npx wrangler@3 secret put VAPID_PRIVATE_JWK(內容 = worker/vapid-private.jwk.local)

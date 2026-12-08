@@ -117,6 +117,76 @@
       "$uid": {
         ".write": "auth != null"
       }
+    },
+    "friendCodes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.val() === auth.uid",
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/)"
+      }
+    },
+    "friendMeta": {
+      "$uid": {
+        ".read": "auth != null",
+        "n": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $uid || (data.exists() && newData.val() === data.val() + 1 && !root.child('friends/' + $uid + '/' + auth.uid).exists() && newData.parent().parent().parent().child('friends/' + $uid + '/' + auth.uid).exists() && ((data.parent().child('cap').exists() && newData.val() <= data.parent().child('cap').val()) || (!data.parent().child('cap').exists() && newData.val() <= 5))) || (data.exists() && newData.val() === data.val() - 1 && root.child('friends/' + $uid + '/' + auth.uid).exists() && !newData.parent().parent().parent().child('friends/' + $uid + '/' + auth.uid).exists()))",
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "cap": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isNumber() && newData.val() >= 5"
+        }
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$fid": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && $uid !== $fid && ((auth.uid === $uid && (!newData.exists() || root.child('friendReqs/' + $uid + '/' + $fid).exists() || root.child('friends/' + $fid + '/' + $uid).exists())) || (auth.uid === $fid && (!newData.exists() || root.child('friendReqs/' + $fid + '/' + $uid).exists())))",
+          ".validate": "newData.hasChildren(['since'])"
+        }
+      }
+    },
+    "friendReqs": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && $to !== $from && ((auth.uid === $from && (!newData.exists() || !root.child('friends/' + $to + '/' + $from).exists())) || (auth.uid === $to && !newData.exists()))",
+          ".validate": "newData.hasChildren(['ts', 'name'])"
+        }
+      }
+    },
+    "friendSent": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "invites": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((auth.uid === $from && (!newData.exists() || root.child('friends/' + $to + '/' + $from).exists())) || (auth.uid === $to && !newData.exists()))",
+          ".validate": "newData.hasChildren(['code', 'ts', 'status'])",
+          "status": {
+            ".write": "auth != null && auth.uid === $to && data.val() === 'pending' && (newData.val() === 'accepted' || newData.val() === 'declined') && now < data.parent().child('ts').val() + 120000"
+          }
+        }
+      }
+    },
+    "pushPrefs": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends/' + $uid + '/' + auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "pushSubs": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends/' + $uid + '/' + auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid"
+      }
     }
   }
 }

@@ -7,7 +7,9 @@ import Modal from './Modal'
 import PlayerAvatar from './PlayerAvatar'
 import SpecialCard from './SpecialCard'
 import Badge from './Badge'
+import FriendCardActions from './FriendCardActions'
 import './PlayerInfoCard.css'
+import '../screens/FriendScreen.css'
 
 /** Fallback identity when the player has no public card yet (e.g. a guest foe): we
  *  still show name/avatar/deck from what we already know, just no stats. */
@@ -96,6 +98,8 @@ export default function PlayerInfoCard({
                 {online ? '● 線上' : `上次上線：${fmtLastOnline(card?.lastOnline ?? 0)}`}
               </div>
             </div>
+            {/* 好友按鈕(FRIENDS-SPEC §2.3) */}
+            <FriendCardActions uid={uid} name={name} onClose={onClose} />
           </div>
 
           <div className="pic__decks">

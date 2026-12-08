@@ -131,3 +131,78 @@
     font-size: 13px;
   }
 }
+
+/* 邀好友時房號框整體等比小一點,讓多出來的邀請那幾行不會把〔取消〕擠出螢幕 */
+.lobby__code-box--sm {
+  padding: 10px;
+  gap: 5px;
+}
+.lobby__code-box--sm .lobby__code {
+  font-size: clamp(34px, 10cqw, 50px);
+  letter-spacing: 8px;
+  padding-left: 8px;
+}
+@container app (max-height: 480px) {
+  .lobby:has(.lobby__code-box--sm) {
+    gap: 6px;
+  }
+  .lobby__code-box--sm {
+    padding: 4px 10px;
+    gap: 2px;
+  }
+  .lobby__code-box--sm .lobby__code {
+    font-size: 30px;
+    letter-spacing: 5px;
+    padding-left: 5px;
+  }
+  .lobby__code-box--sm .lobby__code-label {
+    font-size: 11px;
+  }
+}
+
+/* 好友邀請(FRIENDS-SPEC §2.4):等房畫面的「已邀請 小明,等待回應 1:52」 */
+.lobby__invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lobby__msg--end {
+  color: #a3402d;
+  font-weight: 700;
+}
+/* 倒數條一行:左邊手機通知結果(有才出現)、右邊倒數條 */
+.lobby__invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+  margin: 3px 0 2px;
+}
+.lobby__invite-bar {
+  flex: 0 1 220px;
+  min-width: 70px;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(109, 63, 28, 0.15);
+}
+.lobby__invite-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f2a93b, #ffd36b);
+  transition: width 0.25s linear;
+}
+/* 手機通知的結果(已通知他的手機 / 他正在看遊戲 / 他沒開通知) */
+.lobby__invite-note {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--wood-600, #8a6a3e);
+}
+.lobby__invite-cd {
+  color: #c0392b;
+  font-variant-numeric: tabular-nums;
+}

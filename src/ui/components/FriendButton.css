@@ -1,0 +1,68 @@
+/* 主畫面左排「好友」奶油色小卡(FRIENDS-SPEC §2.1,D1 = C)。尺寸全用 em,跟左排木紋鈕的字級一起縮放。 */
+.fbtn {
+  font-size: clamp(15px, 2.3cqw, 22px);
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2em;
+  padding: 0.3em 0.55em 0.35em;
+  border-radius: 0.6em;
+  border: 3px solid var(--wood-edge);
+  background: #fff4dc;
+  color: var(--wood-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  box-shadow: 0 2.5px 0 var(--wood-edge), 0 5px 9px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  min-width: 5.2em;
+}
+@container app (min-width: 1024px) and (min-height: 481px) {
+  .fbtn { font-size: 26px; }
+}
+.fbtn:active { transform: translateY(2px); box-shadow: 0 0.5px 0 var(--wood-edge), 0 2px 5px rgba(0, 0, 0, 0.35); }
+.fbtn__dot {
+  position: absolute;
+  top: -0.55em;
+  right: -0.55em;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: #e5322d;
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 0.68em;
+  font-weight: 800;
+  line-height: 1.2em;
+  text-align: center;
+  font-family: var(--font-body, sans-serif);
+}
+.fbtn__title { display: inline-flex; align-items: center; gap: 0.25em; font-size: 0.8em; }
+.fbtn__title svg { width: 1.1em; height: 1.1em; }
+.fbtn__row { display: inline-flex; align-items: center; gap: 0.3em; min-height: 1.15em; }
+.fbtn__avs { display: inline-flex; }
+.fbtn__avs img {
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 50%;
+  border: 2px solid #fff4dc;
+  background: #e9d2a6;
+  object-fit: cover;
+  margin-left: -0.3em;
+}
+.fbtn__avs img:first-child { margin-left: 0; }
+.fbtn__n { display: inline-flex; align-items: center; font-size: 0.58em; color: #3d7a2a; white-space: nowrap; }
+.fbtn__n i {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: #45ff5c; /* 同好友列「在線」螢光綠 + 白框 */
+  border: 0.12em solid #fff;
+  box-sizing: border-box;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.3em;
+}
+.fbtn__muted { font-size: 0.58em; color: rgba(90, 42, 12, 0.7); white-space: nowrap; }

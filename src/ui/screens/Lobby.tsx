@@ -6,6 +6,9 @@ import { LIMITED_INFO } from '../../game/limited'
 import Button from '../components/Button'
 import PlayerAvatar from '../components/PlayerAvatar'
 import { sfx } from '../../audio/sfx'
+import InviteWait from '../components/InviteWait'
+import { useFriendStore, currentMe } from '../../state/friendStore'
+import { cancelInvite } from '../../net/friends'
 import './Lobby.css'
 
 /**
@@ -20,7 +23,13 @@ export default function Lobby({ mode }: { mode: 'host' | 'guest'; roomId?: strin
   const { phase, code, error, leave, room } = useNetStore()
   const [copied, setCopied] = useState(false)
 
+  const inviting = useFriendStore((s) => !!s.outInvite)
   const back = () => {
+    // 邀請還掛著 → 一起收掉,對方橫幅馬上消失(§2.4)
+    const out = useFriendStore.getState().outInvite
+    const me = currentMe()
+    if (out && me) void cancelInvite(me.uid, out.uid).catch(() => {})
+    useFriendStore.setState({ outInvite: null })
     leave()
     go('menu')
   }
@@ -75,7 +84,7 @@ export default function Lobby({ mode }: { mode: 'host' | 'guest'; roomId?: strin
       </div>
 
       {mode === 'host' && code && (
-        <div className="lobby__code-box">
+        <div className={`lobby__code-box${inviting ? ' lobby__code-box--sm' : ''}`}>
           <div className="lobby__code-label">房號</div>
           <div className="lobby__code">{code}</div>
           <Button size="sm" variant="secondary" onClick={copyLink}>
@@ -85,7 +94,8 @@ export default function Lobby({ mode }: { mode: 'host' | 'guest'; roomId?: strin
       )}
 
       {phase === 'connecting' && <p className="lobby__msg">連線中…</p>}
-      {phase === 'waiting' && mode === 'host' && (
+      {mode === 'host' && inviting && <InviteWait />}
+      {phase === 'waiting' && mode === 'host' && !inviting && (
         <p className="lobby__msg">等待對手加入…把房號或連結傳給朋友。</p>
       )}
       {phase === 'waiting' && mode === 'guest' && (

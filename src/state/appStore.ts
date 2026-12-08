@@ -85,6 +85,10 @@ interface AppState {
   wantDaily: boolean
   wantReplays: boolean
   wantShop: boolean
+  /** 好友功能要登入(資訊卡〔登入 / 註冊〕、?addfriend= 連結):AccountButton 開「登入 / 註冊」視窗 */
+  wantLogin: boolean
+  /** ?addfriend=代碼 深連結,登入後彈對方資訊卡(FRIENDS-SPEC §2.2 頁籤三) */
+  pendingAddFriend: string | null
   /** 聊天 CTA 導個人化時要落在哪個頁籤(avatar/stats/achievements/cards/emoji)；Personalize 讀完清空。 */
   personalizeTab: string | null
   go: (screen: Screen) => void
@@ -118,6 +122,9 @@ interface AppState {
   clearReplays: () => void
   openShop: () => void
   clearShop: () => void
+  requestLogin: () => void
+  clearLogin: () => void
+  setPendingAddFriend: (code: string | null) => void
   openPersonalize: (tab?: string) => void
   clearPersonalizeTab: () => void
 }
@@ -140,6 +147,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   wantDaily: false,
   wantReplays: false,
   wantShop: false,
+  wantLogin: false,
+  pendingAddFriend: null,
   personalizeTab: null,
   go: (screen) => set({ screen }),
   launchGame: (cfg) => set({ pendingGame: cfg, screen: 'game' }),
@@ -168,6 +177,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearReplays: () => set({ wantReplays: false }),
   openShop: () => set({ wantShop: true, screen: 'menu' }),
   clearShop: () => set({ wantShop: false }),
+  requestLogin: () => set({ wantLogin: true, screen: 'menu' }),
+  clearLogin: () => set({ wantLogin: false }),
+  setPendingAddFriend: (code) => set({ pendingAddFriend: code }),
   openPersonalize: (tab) => set({ personalizeTab: tab ?? null, screen: 'personalize' }),
   clearPersonalizeTab: () => set({ personalizeTab: null }),
   updateSettings: (patch) => {

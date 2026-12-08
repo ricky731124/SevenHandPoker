@@ -15,6 +15,7 @@ import { sortHand } from '../../game/sort'
 import Button from '../components/Button'
 import PlayerAvatar from '../components/PlayerAvatar'
 import PlayerInfoCard from '../components/PlayerInfoCard'
+import { useFriendGameHooks } from '../hooks/useFriendGameHooks'
 import Deck from '../components/game/Deck'
 import SortButtons from '../components/game/SortButtons'
 import Hand from '../components/game/Hand'
@@ -53,6 +54,7 @@ export default function Game() {
   const pending = useAppStore((s) => s.pendingGame)
   const startSinglePlayer = useGameStore((s) => s.startSinglePlayer)
   const startedFor = useRef<string>('')
+  useFriendGameHooks() // 好友:不能觀戰的對局標「對戰中」、發牌時記最近對手
 
   useEffect(() => {
     const key = `${pending?.mode}:${pending?.roomId ?? ''}`

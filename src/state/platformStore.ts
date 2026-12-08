@@ -11,6 +11,7 @@ import {
   validatePassword,
   validateDisplayName,
 } from '../platform/auth'
+import { removeDeviceSub } from '../platform/push'
 import {
   ensureProfile,
   subscribeProfile,
@@ -498,6 +499,8 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     // leaving it to expire over ~10 min. Best-effort — never block logout on it.
     const uid = get().uid
     if (uid) await clearPresence(uid)
+    // 這台不再收這個帳號的手機通知(同樣要趁還登入著刪;FRIENDS-SPEC §2.5)
+    if (uid) await removeDeviceSub(uid)
     await authLogout()
   },
 

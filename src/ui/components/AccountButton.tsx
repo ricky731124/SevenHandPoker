@@ -7,11 +7,13 @@ import { validateUsername, validatePassword, validateDisplayName, clampDisplayNa
 import { useToastStore } from '../../state/toastStore'
 import Button, { IconShop, IconCalendar, IconMegaphone, IconFilm } from './Button'
 import HighlightList from '../screens/HighlightList'
+import FriendScreen from '../screens/FriendScreen'
 import Modal from './Modal'
 import JoinConfirm from './JoinConfirm'
 import Shop from './Shop'
 import DailyTasks from './DailyTasks'
 import OnlineWho from './OnlineWho'
+import FriendButton from './FriendButton'
 import { isOwnerName } from '../../game/lobbyChat'
 import { avatarSrc } from './PlayerAvatar'
 import Diamond from './game/Diamond'
@@ -56,13 +58,17 @@ function doJoin(code: string) {
   useAppStore.getState().setPendingRoom(null)
 }
 
+const SHOW_OWNER_ONLINE = false
+
 export default function AccountButton() {
   const ready = usePlatformStore((s) => s.ready)
   const displayName = usePlatformStore((s) => s.displayName)
   const uid = usePlatformStore((s) => s.uid)
   const isAnonymous = usePlatformStore((s) => s.isAnonymous)
   const username = usePlatformStore((s) => s.username)
-  const isOwner = !isAnonymous && isOwnerName(username) // owner(ricky) 專屬 UI：線上名單
+  // owner(ricky) 專屬 UI：線上名單。12-08 好友系統上線後先隱藏(使用者說之後會用,元件 OnlineWho 保留);
+  // 要打開就把 SHOW_OWNER_ONLINE 改回 true。
+  const isOwner = SHOW_OWNER_ONLINE && !isAnonymous && isOwnerName(username)
   const avatarId = usePlatformStore((s) => s.profile?.equipped.avatar)
   const diamonds = usePlatformStore((s) => s.profile?.diamonds) ?? 0
   const logout = usePlatformStore((s) => s.logout)
@@ -73,6 +79,7 @@ export default function AccountButton() {
   const wantDaily = useAppStore((s) => s.wantDaily)
   const wantReplays = useAppStore((s) => s.wantReplays)
   const wantShop = useAppStore((s) => s.wantShop)
+  const wantLogin = useAppStore((s) => s.wantLogin)
   // A registered (non-anonymous) account. uid+isAnonymous are set together with
   // `ready`, so this is stable — unlike `username`, which loads a beat later via
   // the profile subscription (using username here caused the gate to flash for
@@ -250,6 +257,21 @@ export default function AccountButton() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantGoogle])
 
+  // 選單的「登入 / 註冊」視窗(不含訪客);好友鈕、資訊卡的〔登入 / 註冊〕共用(D6)
+  const openLoginChooser = () => {
+    setJoinFlow(false)
+    setGateAllowGuest(false)
+    setFromGate(true)
+    setDialog('gate')
+  }
+  useEffect(() => {
+    if (wantLogin) {
+      useAppStore.getState().clearLogin()
+      openLoginChooser()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantLogin])
+
   if (!ready) return null
 
   return (
@@ -281,15 +303,7 @@ export default function AccountButton() {
               </span>
             </button>
           ) : (
-            <Button
-              size="sm"
-              onClick={() => {
-                setJoinFlow(false)
-                setGateAllowGuest(false)
-                setFromGate(true)
-                setDialog('gate')
-              }}
-            >
+            <Button size="sm" onClick={openLoginChooser}>
               登入 / 註冊
             </Button>
           )}
@@ -325,6 +339,8 @@ export default function AccountButton() {
         >
           賽事回放
         </Button>
+        {/* 好友(FRIENDS-SPEC §2.1):賽事回放下面第 4 顆;訪客點 → 登入 / 註冊視窗(D6) */}
+        <FriendButton guest={!registered} />
 
         {/* owner(ricky) 專屬:誰在線上(不含人機/自己)。其他人不會渲染、也不會訂閱。 */}
         {isOwner && <OnlineWho selfUid={uid} />}
@@ -388,6 +404,7 @@ export default function AccountButton() {
       <Shop open={shopOpen} onClose={() => setShopOpen(false)} />
       <DailyTasks open={dailyOpen} onClose={() => setDailyOpen(false)} />
       <HighlightList open={highlightsOpen} onClose={() => setHighlightsOpen(false)} />
+      <FriendScreen />
 
       {/* 公告彈窗 — 手風琴:日期項目愈新愈上、開一關一、進來預設展開第一筆;
           最下方「特別感謝」固定展開,用於維護例程/相關公告。 */}
