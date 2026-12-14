@@ -4,6 +4,7 @@ import { useAppStore } from '../../state/appStore'
 import { usePlatformStore } from '../../state/platformStore'
 import { useDots } from '../hooks/useDots'
 import AchievementsTab from './AchievementsTab'
+import StatsTab from './StatsTab'
 import { useToastStore } from '../../state/toastStore'
 import { clampDisplayName } from '../../platform/auth'
 import PlayerAvatar, { AVATARS } from '../components/PlayerAvatar'
@@ -271,61 +272,6 @@ function AvatarTab({
   )
 }
 
-/** One column: label on top, number below (使用者:標題放上面). */
-function StatCell({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, flex: 1 }}>
-      <span style={{ fontSize: 15, color: 'var(--wood-600, #8a6a3e)' }}>{label}</span>
-      <span style={{ fontSize: 28, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)' }}>{value}</span>
-    </div>
-  )
-}
-
-/** Horizontal 連勝 stat shown on the title row: 「目前連勝：7」. */
-function MiniStat({ label, value }: { label: string; value: number }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
-      <span style={{ fontSize: 13, color: 'var(--wood-600, #8a6a3e)' }}>{label}：</span>
-      <span style={{ fontSize: 23, fontWeight: 700, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)' }}>{value}</span>
-    </span>
-  )
-}
-
-function StatBlock({ title, games, wins, streak }: { title: string; games: number; wins: number; streak?: { cur: number; best: number } }) {
-  const rate = games > 0 ? Math.round((100 * wins) / games) : 0
-  return (
-    <div style={{ background: 'var(--parch-100, #fbf1d9)', border: '2px solid var(--wood-700, #7d5a34)', borderRadius: 12, padding: '14px 16px', flex: 1, minWidth: 260 }}>
-      {/* Title row: FIXED height so both blocks' titles + 場次 rows line up regardless
-          of whether 連勝 is present. Title left; 連勝 (horizontal) pushed far right. */}
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, height: 30, marginBottom: 10 }}>
-        <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--wood-800, #4a3418)', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap', flexShrink: 0 }}>{title}</div>
-        {streak && (
-          <div style={{ display: 'flex', gap: 16 }}>
-            <MiniStat label="目前連勝" value={streak.cur} />
-            <MiniStat label="最高連勝" value={streak.best} />
-          </div>
-        )}
-      </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <StatCell label="場次" value={games} />
-        <StatCell label="勝" value={wins} />
-        <StatCell label="勝率" value={`${rate}%`} />
-      </div>
-    </div>
-  )
-}
-
-function StatsTab({ stats }: { stats: Record<string, number> }) {
-  return (
-    <>
-      <p className="pz-hint pz-hint--left">真人對戰與電腦對戰分開統計（打電腦不計入部份排行榜相關成就）。</p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-        <StatBlock title="真人對戰" games={stats.pvpGames ?? 0} wins={stats.pvpWins ?? 0} streak={{ cur: stats.pvpStreak ?? 0, best: stats.pvpBestStreak ?? 0 }} />
-        <StatBlock title="電腦(含主線)" games={stats.soloGames ?? 0} wins={stats.soloWins ?? 0} />
-      </div>
-    </>
-  )
-}
 
 function EmojiTab({ owned, allUnlocked }: { owned: Record<string, true>; allUnlocked: boolean }) {
   const [showAll, setShowAll] = useState(false)

@@ -126,6 +126,9 @@
 .fr-btn:disabled { opacity: 0.5; cursor: default; }
 .fr-btn--go { background: linear-gradient(180deg, #ffd36b, #f2a93b); }
 .fr-btn--off { background: #d9cbb5; color: rgba(90, 42, 12, 0.55); box-shadow: none; }
+/* 私訊鈕右上角的未讀紅點 + 數字(§8.4;.dm-badge 在 DmChat.css) */
+.fr-btn--dm { position: relative; }
+.fr-btn--dm .dm-badge { position: absolute; top: -9px; right: -9px; }
 .fr-btn--line { background: #06c755; color: #fff; border-color: #048a3b; box-shadow: 0 2px 0 #048a3b; }
 .fr-tag {
   padding: 5px 10px;

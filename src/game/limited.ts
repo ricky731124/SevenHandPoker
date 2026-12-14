@@ -48,6 +48,10 @@ export const BLANK_EXAMPLES: TieStep[] = [
   { title: '③ 全空白輸給任何牌', left: ['B', 'B', 'B', 'B', 'B'], right: ['C7'], note: '全空白對全空白才平手', winner: 'right' },
 ]
 
+/** 戰績頁「限定房」格的 stats key:lim_ghostGames / lim_ghostWins…(2026-12 上線才開始記) */
+export const LIMITED_MODES: LimitedMode[] = ['ghost', 'blank', 'mixed', 'fire']
+export const limStatKey = (m: LimitedMode, kind: 'Games' | 'Wins'): string => `lim_${m}${kind}`
+
 export const LIMITED_INFO: Record<LimitedMode, LimitedInfo> = {
   ghost: {
     name: '百鬼夜行',

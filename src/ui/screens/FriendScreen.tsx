@@ -9,13 +9,14 @@ import { useToastStore } from '../../state/toastStore'
 import { usePlatformStore } from '../../state/platformStore'
 import { lookupFriendCode, serverNow } from '../../net/friends'
 import { agoText, capOf, reqDaysLeft, sortRecentFoes, normalizeFriendCode, FRIEND_CODE_LEN } from '../../game/friendLogic'
-import { addFriend, acceptFriend, declineFriend, inviteCheck, beginInvite, shareCodeToLine } from '../friendActions'
+import { addFriend, acceptFriend, declineFriend, inviteCheck, beginInvite, shareCodeToLine, openDm } from '../friendActions'
 import { sfx } from '../../audio/sfx'
 import './Panel.css'
 import './Personalize.css'
 import './Leaderboard.css'
 import './HighlightList.css'
 import './FriendScreen.css'
+import '../components/DmChat.css'
 
 /**
  * 好友畫面(FRIENDS-SPEC §2.2)。骨架同賽事回放清單(.pz-screen + .panel--wide + 頁籤在返回鍵右邊 + 木紋列)。
@@ -37,7 +38,7 @@ export default function FriendScreen() {
   const setTab = (t: typeof tab) => { sfx.click(); useFriendStore.setState({ screenTab: t }) }
   // 12-08 使用者定案:好友 (1/5) → 加好友 → 好友申請
   const tabs = [
-    { id: 'friends' as const, label: `好友 (${meta.n}/${capOf(meta)})`, dot: 0 },
+    { id: 'friends' as const, label: `好友 (${meta.n}/${capOf(meta)})`, dot: 0 }, // 私訊未讀只看聊天室(§8.6)
     { id: 'find' as const, label: '加好友', dot: 0 },
     { id: 'requests' as const, label: '好友申請', dot: reqN },
   ]
@@ -136,7 +137,8 @@ function FriendsTab() {
               ) : (
                 <button type="button" className={`fr-btn${r.canInvite ? ' fr-btn--go' : ' fr-btn--off'}`} onClick={() => void invite(r)}>邀請對戰</button>
               )}
-              <button type="button" className="fr-btn" onClick={() => { sfx.click(); toast('私訊功能即將推出') }}>私訊</button>
+              {/* 開始聊天的入口:打開聊天室、右邊就是他(不掛紅點,私訊未讀看聊天室,§8.6) */}
+              <button type="button" className="fr-btn fr-btn--dm" onClick={() => { sfx.click(); openDm(r.uid) }}>私訊</button>
             </div>
           </li>
         ))}
@@ -144,7 +146,7 @@ function FriendsTab() {
 
       {/* E5:對方暫離 / 離線又收不到手機通知 */}
       <Modal open={!!warn} onClose={() => setWarn(null)} title="提醒" width={360}>
-        <p className="fr-modal-msg">{warn?.name} 沒開手機通知,可能收不到邀請。<br />他 2 分鐘內打開遊戲,還是看得到邀請。</p>
+        <p className="fr-modal-msg">{warn?.name} 現在收不到手機通知(沒開通知或勿擾中),可能看不到邀請。<br />他 2 分鐘內打開遊戲,還是看得到邀請。</p>
         <div className="fr-modal-btns">
           <Button variant="secondary" onClick={() => setWarn(null)}>取消</Button>
           <Button onClick={() => { const w = warn!; setWarn(null); beginInvite({ uid: w.uid, name: w.name, avatarId: w.avatarId }) }}>邀請</Button>

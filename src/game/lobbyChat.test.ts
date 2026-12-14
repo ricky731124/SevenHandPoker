@@ -93,3 +93,22 @@ describe('lobbyChat 產句引擎', () => {
     }
   })
 })
+
+describe('真人貼付費貼圖 → 30% 不理 / 40% 回免費貼圖 / 30% 回通用句(FRIENDS-SPEC §8.6)', () => {
+  it('3000 次的比例大致對,回的貼圖都是免費的,回的句子都在 paidStickerReplies 裡', () => {
+    const paidId = STICKERS.find((s) => !s.free)!.id
+    const freeIds = new Set(STICKERS.filter((s) => s.free).map((s) => s.id))
+    const lines = new Set(CHAT.paidStickerReplies.map((l) => l.t))
+    let ignore = 0, stk = 0, line = 0
+    for (let i = 0; i < RUNS; i++) {
+      const out = reactUnit(speaker({ isSticker: true, stickerId: paidId }), BOTS, { onlineCount: 10, hasLive: false })
+      if (!out.length) { ignore++; continue }
+      const u = out[0]
+      if (u.type === 'sticker') { stk++; expect(freeIds.has(u.stickerId!)).toBe(true); expect(out.length).toBe(1) }
+      else { line++; expect([...lines].some((t) => u.text!.endsWith(t!))).toBe(true) }
+    }
+    expect(Math.abs(ignore / RUNS - 0.3)).toBeLessThan(0.04)
+    expect(Math.abs(stk / RUNS - 0.4)).toBeLessThan(0.04)
+    expect(Math.abs(line / RUNS - 0.3)).toBeLessThan(0.04)
+  })
+})

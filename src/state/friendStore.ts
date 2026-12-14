@@ -31,6 +31,9 @@ import {
   type RecentFoe,
 } from '../game/friendLogic'
 import { usePlatformStore } from './platformStore'
+import { subscribeConv, subscribeDmRead } from '../net/dms'
+import { dmPreview, dmUnread, freshIncoming, type DmMsg } from '../game/dmLogic'
+import { getSticker } from '../game/stickers'
 
 /**
  * 好友系統的畫面狀態(docs/FRIENDS-SPEC.md §2)。登入(非訪客)後自動訂閱:
@@ -53,6 +56,16 @@ export interface FriendRow extends FriendRowState {
   lastOnline: number
   /** 對戰中(可觀戰)時的 liveIndex code */
   liveCode: string | null
+}
+
+/** 跳出來的私訊小條 */
+export interface DmFlash {
+  id: string
+  from: string
+  name: string
+  text: string
+  /** 貼圖私訊:貼圖 id(彈幕區畫貼圖本體,§8.6) */
+  s?: string
 }
 
 /** 發邀請的目標(好友列按「邀請對戰」→ 建房選單 → 等房畫面) */
@@ -93,8 +106,19 @@ interface FriendState {
   pushInviteFrom: string | null
   /** 訪客點了好友功能 → 先跳「好友功能要先註冊」說明(FriendsLayer 畫) */
   guestAsk: boolean
+  /** 自己好友滿了還想加 → 跳「好友已滿」視窗(有〔去購買〕,FRIENDS-SPEC §8.1) */
+  fullAsk: boolean
   /** 從 ?addfriend= 連結打開的資訊卡:加好友鈕淺淺呼吸(按下或關卡就停) */
   linkCardUid: string | null
+  /** 私訊(§8.4):每個好友一段對話(舊→新)、我讀到哪 */
+  dms: Record<string, DmMsg[]>
+  dmRead: Record<string, number>
+  /** 畫面上正開著的對話(那段新訊息直接算已讀、不跳小條) */
+  dmViewing: string | null
+  /** 看著畫面時收到的私訊(黑底小條;只往後加,顯示端自己記看過哪些) */
+  dmFlashes: DmFlash[]
+  /** 對局畫面(彈幕區)正在接私訊小條的層數;> 0 時主畫面那條不跳 */
+  dmGameLayers: number
 
   start: (uid: string) => void
   stop: () => void
@@ -135,6 +159,45 @@ function syncCardSubs(ids: string[], set: (fn: (s: FriendState) => Partial<Frien
   }
 }
 
+/** 每個好友訂一段私訊對話;第一次載入當基準(離線時收到的不補跳小條)。 */
+let _convUnsubs: Record<string, () => void> = {}
+const _convSeen: Record<string, Set<string>> = {}
+function syncConvSubs(
+  uid: string | null,
+  ids: string[],
+  set: (fn: (s: FriendState) => Partial<FriendState>) => void,
+  get: () => FriendState,
+): void {
+  const want = new Set(uid ? ids : [])
+  for (const [id, un] of Object.entries(_convUnsubs)) {
+    if (want.has(id)) continue
+    un()
+    delete _convUnsubs[id]
+    delete _convSeen[id]
+    set((s) => {
+      const dms = { ...s.dms }
+      delete dms[id]
+      return { dms }
+    })
+  }
+  if (!uid) return
+  for (const id of want) {
+    if (_convUnsubs[id]) continue
+    _convUnsubs[id] = subscribeConv(uid, id, (msgs) => {
+      if (get().uid !== uid) return
+      const fresh = freshIncoming(_convSeen[id] ?? null, msgs, id)
+      _convSeen[id] = new Set(msgs.map((m) => m.id))
+      set((s) => ({ dms: { ...s.dms, [id]: msgs } }))
+      // 看著畫面才跳(暫離 / 背景收到的只留紅點,不補跳);正開著這段對話就不用跳
+      if (!fresh.length || get().dmViewing === id) return
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      const name = get().cards[id]?.name ?? '好友'
+      const add: DmFlash[] = fresh.map((m) => ({ id: m.id, from: id, name, text: dmPreview(m, m.s ? getSticker(m.s)?.name : undefined), ...(m.s ? { s: m.s } : null) }))
+      set((s) => ({ dmFlashes: [...s.dmFlashes, ...add].slice(-20) }))
+    })
+  }
+}
+
 /** 送出的申請被拒絕 → 自動清「已送出」(net/friends.ts watchSentRequest)。每筆真人申請盯一個。 */
 let _sentWatch: Record<string, () => void> = {}
 function syncSentWatch(uid: string | null, ids: string[]): void {
@@ -171,7 +234,13 @@ export const useFriendStore = create<FriendState>((set, get) => ({
   presenceLoaded: false,
   pushInviteFrom: null,
   guestAsk: false,
+  fullAsk: false,
   linkCardUid: null,
+  dms: {},
+  dmRead: {},
+  dmViewing: null,
+  dmFlashes: [],
+  dmGameLayers: 0,
 
   start: (uid) => {
     if (get().uid === uid) return
@@ -184,7 +253,9 @@ export const useFriendStore = create<FriendState>((set, get) => ({
       subscribeFriends(uid, (friends) => {
         set({ friends, friendsLoaded: true })
         syncCardSubs(Object.keys(friends), set)
+        syncConvSubs(uid, Object.keys(friends), set, get)
       }),
+      subscribeDmRead(uid, (dmRead) => set({ dmRead })),
       subscribeIncoming(uid, (incoming) => set({ incoming })),
       subscribeSent(uid, (sent) => {
         set({ sent })
@@ -219,7 +290,9 @@ export const useFriendStore = create<FriendState>((set, get) => ({
     for (const u of Object.values(_cardUnsubs)) u()
     _cardUnsubs = {}
     syncSentWatch(null, [])
+    syncConvSubs(null, [], set, get)
     set({
+      dms: {}, dmRead: {}, dmViewing: null, dmFlashes: [],
       uid: null, code: null, friends: {}, incoming: {}, sent: {}, meta: { n: 0 }, foes: {}, presence: {}, liveByUid: {}, cards: {}, invites: {},
       friendsLoaded: false, invitesLoaded: false, presenceLoaded: false, linkCardUid: null,
       screenOpen: false, infoTarget: null, inviteTarget: null, outInvite: null,
@@ -256,6 +329,28 @@ export function selectFriendRows(s: FriendState): FriendRow[] {
     }
   })
   return sortFriendRows(rows)
+}
+
+/** 每個好友的私訊未讀數 */
+export function useDmUnreadMap(): Record<string, number> {
+  const dms = useFriendStore((s) => s.dms)
+  const dmRead = useFriendStore((s) => s.dmRead)
+  const uid = useFriendStore((s) => s.uid)
+  return useMemo(() => {
+    const m: Record<string, number> = {}
+    if (!uid) return m
+    for (const [peer, msgs] of Object.entries(dms)) {
+      const n = dmUnread(msgs, peer, dmRead[peer])
+      if (n) m[peer] = n
+    }
+    return m
+  }, [dms, dmRead, uid])
+}
+
+/** 私訊未讀總數(聊天鈕、好友卡紅點) */
+export function useDmUnreadTotal(): number {
+  const m = useDmUnreadMap()
+  return Object.values(m).reduce((a, b) => a + b, 0)
 }
 
 /** 好友列表 hook(只在相關欄位變動時重算) */

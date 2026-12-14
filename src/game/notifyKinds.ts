@@ -25,8 +25,22 @@ export const NOTIFY_KINDS: readonly NotifyKind[] = [
   { id: 'invite', label: '好友邀戰', desc: '好友邀你對戰時通知你;關掉後在遊戲裡一樣看得到邀請', defaultOn: true },
 ]
 
+/**
+ * 勿擾時段(FRIENDS-SPEC §8.2)。只擋手機通知,遊戲內照常;勿擾中的通知直接不送、不補送。
+ * from / to 是玩家手機的當地時間 "HH:MM",可以跨午夜(23:00~08:00);一樣 = 整天。
+ * tz = 存檔那一刻手機的時區(比 UTC 快幾分鐘,台灣 480),伺服器用它換算。
+ */
+export interface DndPrefs {
+  on: boolean
+  from: string
+  to: string
+  tz: number
+}
+export const DND_DEFAULT: DndPrefs = { on: false, from: '23:00', to: '08:00', tz: 480 }
+
 export interface PushPrefs {
   kinds?: Partial<Record<NotifyKindId, boolean>>
+  dnd?: DndPrefs
 }
 
 export function kindOn(prefs: PushPrefs | null | undefined, id: NotifyKindId): boolean {
@@ -35,6 +49,27 @@ export function kindOn(prefs: PushPrefs | null | undefined, id: NotifyKindId): b
   return NOTIFY_KINDS.find((k) => k.id === id)?.defaultOn ?? true
 }
 
-/** 這種通知送不送得到他的手機:至少一台裝置開了推播,而且這個種類沒關。(下一批再加勿擾) */
-export const pushReachable = (prefs: PushPrefs | null | undefined, deviceCount: number, id: NotifyKindId): boolean =>
-  deviceCount > 0 && kindOn(prefs, id)
+/** "HH:MM" → 一天中的第幾分鐘;格式不對回 null */
+export function hhmmToMin(s: string | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s ?? '')
+  if (!m) return null
+  const h = Number(m[1])
+  const mi = Number(m[2])
+  return h < 24 && mi < 60 ? h * 60 + mi : null
+}
+
+/** 現在(nowMs)是不是在他的勿擾時段裡 */
+export function inDnd(dnd: DndPrefs | null | undefined, nowMs: number): boolean {
+  if (!dnd?.on) return false
+  const from = hhmmToMin(dnd.from)
+  const to = hhmmToMin(dnd.to)
+  if (from === null || to === null) return false
+  const tz = typeof dnd.tz === 'number' ? dnd.tz : DND_DEFAULT.tz
+  const local = (((Math.floor(nowMs / 60000) + tz) % 1440) + 1440) % 1440
+  if (from === to) return true // 一樣 = 整天
+  return from < to ? local >= from && local < to : local >= from || local < to
+}
+
+/** 這種通知現在送不送得到他的手機:至少一台裝置開了推播、這個種類沒關、不在勿擾時段 */
+export const pushReachable = (prefs: PushPrefs | null | undefined, deviceCount: number, id: NotifyKindId, nowMs: number = Date.now()): boolean =>
+  deviceCount > 0 && kindOn(prefs, id) && !inDnd(prefs?.dnd, nowMs)

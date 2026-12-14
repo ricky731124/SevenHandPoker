@@ -1,0 +1,209 @@
+/* 好友私訊(FRIENDS-SPEC §8.4)。對話泡泡 / 輸入列沿用 LobbyChat.css,這裡只有清單、紅點、頁籤、黑底小條。 */
+
+/* ---- 聊天室標題列的頁籤:大廳 | 私訊(§8.6:跟排行榜 / 個人化同款方框頁籤,數值抄 Personalize.css 的 .pz__tab)---- */
+.lchat-tabs { display: flex; gap: 8px; width: min(320px, 100%); }
+.lchat-tab {
+  position: relative;
+  flex: 1;
+  padding: 7px 6px;
+  border-radius: var(--r-sm, 8px);
+  border: 2px solid var(--parch-edge, #c9a36b);
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--parch-text, #4a3721);
+  font-weight: 800;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(14px, 2cqw, 18px);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lchat-tab--on {
+  background: linear-gradient(180deg, var(--wood-1, #b7864a), var(--wood-2, #8a5d2c));
+  color: var(--wood-text, #fff3dc);
+  border-color: var(--wood-edge, #5e3d1a);
+}
+.lchat-tab .dm-badge { position: absolute; top: -8px; right: -6px; }
+/* ---- 紅點 + 數字 ---- */
+.dm-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e0402a;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+/* 聊天室縮合框右上角 */
+.lchat-fab .dm-badge { position: absolute; top: -8px; right: -8px; }
+
+/* ---- 私訊頁籤:左清單 + 右對話(§8.6)---- */
+.dm-pane {
+  display: grid;
+  grid-template-columns: minmax(150px, 34%) minmax(0, 1fr);
+  gap: 10px;
+}
+/* 左欄高度跟著右邊對話走(不自己撐高),裡面自己捲 */
+/* 12/14 使用者選 B「凹進去的木盒 + 對話頂條」:
+   左清單 = 木色凹槽(選到的人左邊一條橘色);右對話 = 米白凹盒 + 木色頂條(對方頭像、名字、狀態) */
+.dm-side {
+  position: relative;
+  min-height: 120px;
+  border: 2px solid #c48b4a;
+  border-radius: 12px;
+  background: linear-gradient(#f3dcae, #ead0a0);
+  box-shadow: inset 0 2px 5px rgba(90, 50, 10, 0.25);
+}
+.dm-box {
+  border: 2px solid #c48b4a;
+  border-radius: 12px;
+  background: #fffaf0;
+  box-shadow: inset 0 2px 5px rgba(90, 50, 10, 0.18), 0 1px 0 rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+}
+.dm-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: linear-gradient(#be7f3f, #9a5f27);
+  border-bottom: 1.5px solid #7a4719;
+  color: #fff3dc;
+  text-shadow: 0 1px 0 rgba(60, 30, 5, 0.5);
+}
+/* 頂條的頭像 + 名字 = 一顆鈕,點了開資訊卡 */
+.dm-head__who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.dm-head__who:hover .dm-head__name { text-decoration: underline; }
+/* 對話裡對方的頭像也點得開資訊卡 */
+.dm-av--tap { cursor: pointer; }
+.dm-head img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #ffe2b0;
+  background: #f0e2c6;
+}
+.dm-head__name {
+  min-width: 0;
+  font-weight: 800;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-head__st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.dm-head__st i { width: 8px; height: 8px; border-radius: 50%; background: #b9a58c; box-shadow: 0 0 0 1.5px rgba(255, 243, 220, 0.6); }
+.dm-head__st--online i { background: #7be08e; }
+.dm-head__st--playing i { background: #ffa65a; }
+.dm-head__st--away i { background: #f0d060; }
+/* 盒子裡的訊息區:框交給 .dm-box;高度扣掉頂條,整盒跟大廳訊息區一樣高 */
+.dm-box .lchat-list {
+  height: calc(min(54cqh, 420px) - 30px);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.dm-side__scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+}
+.dm-main { min-width: 0; }
+.dm-empty { line-height: 1.7; height: min(54cqh, 420px); box-sizing: border-box; padding-top: 18%; }
+.dm-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1.5px solid #e2b98a;
+  background: #fff8ef;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dm-row:hover { filter: brightness(1.02); }
+/* 12/14 使用者:選中 = 用那個深橘色整圈外框(不要只有左邊一條) */
+.dm-row--on { background: #fff8e6; border: 2px solid #d0802c; padding: 5.5px 7.5px; box-shadow: 0 0 0 1.5px rgba(208, 128, 44, 0.25), 0 1px 3px rgba(90, 50, 10, 0.25); }
+.dm-row__av { position: relative; flex: 0 0 36px; width: 36px; height: 36px; }
+.dm-row__av img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #f0e2c6; border: 1.5px solid #d99a5a; }
+.dm-row__st { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff8ef; background: #4caf50; }
+.dm-row__st--playing { background: #e0782a; }
+.dm-row__st--away { background: #c9a43a; }
+.dm-row__mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dm-row__top, .dm-row__bot { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dm-row__name { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 800; color: #4a2f0e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row__prev { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: #8a6b48; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row__time { flex: 0 0 auto; font-size: 11px; color: #a9906f; font-variant-numeric: tabular-nums; }
+.dm-row__bot .dm-badge { flex: 0 0 auto; }
+.dm-gone { margin: 8px 0 0; text-align: center; color: #9a7a55; font-size: 14px; }
+
+/* ---- 主畫面等非對局畫面的黑底小條:聊天室縮合框正上方 ---- */
+.dm-flash {
+  position: fixed;
+  left: max(14px, calc(var(--sa-l) * 0.8));
+  bottom: calc(max(14px, calc(var(--sa-b) * 0.8)) + 74px); /* 縮合框約 64px 高(含框線)+ 10px 間距 */
+  animation: dm-flash-in 0.22s ease-out;
+  z-index: 1100;
+  max-width: min(78cqw, 360px);
+  padding: 7px 13px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.82);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-flash b { font-weight: 800; }
+@keyframes dm-flash-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@container app (min-width: 1024px) and (min-height: 481px) {
+  .dm-flash {
+    left: clamp(24px, 4cqw, 80px);
+    bottom: calc(clamp(18px, 2.6cqw, 50px) + 74px);
+  }
+}

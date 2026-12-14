@@ -62,6 +62,7 @@ export interface ChatConfig {
   ambientWeights?: { thread?: number; single?: number; sticker?: number; proactive?: number }
   ctaChance?: Record<string, number>
   owners?: string[] // 這些「帳號」發言時 guard:isOwner 會成立 → 走專屬彩蛋句
+  paidSticker?: { ignore: number; freeSticker: number } // 真人在大廳貼付費貼圖時人機怎麼反應(剩下的機率 = 回 paidStickerReplies 一句)
 }
 export interface ChatContent {
   config: ChatConfig
@@ -72,6 +73,7 @@ export interface ChatContent {
   beatPools: Record<string, Line[]>
   ambientStickers: string[]
   stickerReplies: Record<string, Line[]>
+  paidStickerReplies: Line[]
   keywords: KwRule[]
   kwPools: Record<string, Line[]>
   reactRules: ReactRule[]
@@ -94,6 +96,8 @@ const CHAT: ChatContent = {
       quickmatch: 0.4, leaderboard: 0.3, replays: 0.3, shop: 0.3,
     },
     owners: ['ricky'], // 你的帳號 → 發言時觸發專屬彩蛋（見 kwPools 的 guard:'isOwner' 句）
+    // 真人貼「付費貼圖」→ 30% 不理、40% 回一張免費貼圖、剩下 30% 回 paidStickerReplies 一句（12/14 使用者定）
+    paidSticker: { ignore: 0.3, freeSticker: 0.4 },
   },
 
   // ── 碎片：可安全前綴/內插的小詞（語氣中性）；opener 你可擴到 200+ ──────────
@@ -427,6 +431,18 @@ const CHAT: ChatContent = {
     bye: [{ sticker: 'bye' }, { t: '掰啦，下次再電你' }, { t: '881' }, { t: 'ㄅㄅ' }, { t: '8~' }],
     '*': [{ t: '收到貼圖，那來對戰吧', cta: 'quickmatch' }, { sticker: 'like' }],
   },
+
+  // ── 收到「付費貼圖」→ 回一句的通用池（機率見 config.paidSticker；想加就多塞一行）──────
+  paidStickerReplies: [
+    { t: '哇這張好可愛' },
+    { t: '這張哪買的?' },
+    { t: '有錢人出現了' },
+    { t: '商城那張對吧，我也想買' },
+    { t: '這張我一直想買還沒下手' },
+    { t: '你很會挑欸' },
+    { t: '鑽石都花在這裡齁' },
+    { t: '每次看到這張都笑出來' },
+  ],
 
   // ── 關鍵字（中文字元共現：any=任一命中、all=全部都要有；命中後取 w 最大的那條）──────
   //   ▸ w 越大越優先(平手取先出現的)。想刪整類 → 這裡刪一條 + 下面 kwPools 刪同名池。

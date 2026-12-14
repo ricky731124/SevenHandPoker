@@ -588,7 +588,18 @@ export function reactUnit(inp: ReactInput, bots: BotPersona[] = BOTS, g?: LobbyG
   let ruleChance: number | undefined
   let minTier = 1
 
-  if (inp.isSticker && inp.stickerId) {
+  const paid = inp.isSticker && !!inp.stickerId && STICKERS.some((s) => s.id === inp.stickerId && !s.free)
+  if (paid) {
+    // ⓪ 收到付費貼圖(FRIENDS-SPEC §8.6):不理 / 回一張免費貼圖 / 回通用句(機率見 config.paidSticker)
+    const p = CONTENT.config.paidSticker ?? { ignore: 0.3, freeSticker: 0.4 }
+    const r = rng()
+    if (r < p.ignore) return []
+    if (r < p.ignore + p.freeSticker) {
+      const id = pick(STICKERS.filter((s) => s.free), rng).id
+      return [mkUtter(pick(roster, rng), { type: 'sticker', stickerId: id, ck: ['stk:' + id] })]
+    }
+    pool = CONTENT.paidStickerReplies
+  } else if (inp.isSticker && inp.stickerId) {
     // ① 收到貼圖 → 該貼圖的回應池（沒有就用通用 sticker 池）
     pool = CONTENT.stickerReplies[inp.stickerId] ?? CONTENT.stickerReplies['*']
   }
@@ -755,6 +766,10 @@ export function lintChatContent(C: typeof CONTENT = CONTENT): LintResult {
     if (k !== '*' && !stickerIds.has(k)) errors.push(`stickerReplies.${k}：沒有這張貼圖（key 要是貼圖 id 或 '*'）`)
     checkLines(arr, `stickerReplies.${k}`, true)
   }
+  if (!C.paidStickerReplies?.length) errors.push('paidStickerReplies：至少要有一句')
+  else checkLines(C.paidStickerReplies, 'paidStickerReplies', true)
+  const ps = C.config.paidSticker
+  if (ps && (ps.ignore < 0 || ps.freeSticker < 0 || ps.ignore + ps.freeSticker > 1)) errors.push('config.paidSticker：機率要介於 0~1、兩個加起來不超過 1')
 
   // 關鍵字：intent 要有池；池要有人用；偵測「這個字會被別條優先度更高的搶走」
   const usedIntents = new Set<string>()

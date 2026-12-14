@@ -22,6 +22,7 @@ function pushNoteText(r: Record<string, unknown> | null): string | null {
   if (!r) return '手機通知送不出去'
   if (r.skipped === 'watching') return '他正在看遊戲,會直接看到邀請'
   if (r.skipped === 'kind-off') return '他關了邀戰通知,要等他打開遊戲'
+  if (r.skipped === 'dnd') return '他在勿擾時段,要等他打開遊戲'
   if (r.skipped === 'dup' || r.skipped === 'no-fresh-invite') return null
   const sent = typeof r.sent === 'number' ? r.sent : 0
   const devices = typeof r.devices === 'number' ? r.devices : 0

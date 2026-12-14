@@ -1,0 +1,171 @@
+/* 戰績頁四格(StatsTab.tsx)。四格一樣大:grid 兩欄 + 每列等高。
+   格子裡的字用 --u(= 格子寬 / 330,最大 1px)當單位 → 格子窄就整格等比縮,寬了維持原本大小。 */
+.st-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+}
+.st-box {
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--parch-100, #fbf1d9);
+  border: 2px solid var(--wood-700, #7d5a34);
+  border-radius: 12px;
+}
+.st-in {
+  /* 寬:格子寬 / 330;高:整個畫面高 / 510(手機橫向約 0.8,四格才塞得進一頁)。cqh 找的是外層有高度的容器(app 畫布) */
+  --u: min(1px, calc(100cqw / 330), calc(100cqh / 510));
+  height: 100%;
+  box-sizing: border-box;
+  padding: calc(10 * var(--u)) calc(16 * var(--u));
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-display);
+  color: var(--wood-800, #4a3418);
+}
+
+/* 標題列:左標題、右目前 / 最高連勝(原本的排法) */
+.st-titlerow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(12 * var(--u));
+  height: calc(30 * var(--u));
+  margin-bottom: calc(10 * var(--u));
+}
+.st-title {
+  font-size: calc(22 * var(--u));
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.st-streaks {
+  display: flex;
+  gap: calc(16 * var(--u));
+}
+.st-mini {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(4 * var(--u));
+  white-space: nowrap;
+}
+.st-mini span {
+  font-size: calc(13 * var(--u));
+  color: var(--wood-600, #8a6a3e);
+}
+.st-mini b {
+  font-size: calc(23 * var(--u));
+  font-weight: 700;
+}
+
+/* 三個大格子 */
+.st-cells {
+  flex: 1;
+  display: flex;
+  align-items: center; /* 四格等高 → 上面兩格多出來的高度,三個大格子放在中間 */
+  gap: calc(8 * var(--u));
+  padding-bottom: calc(10 * var(--u));
+}.st-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3 * var(--u));
+}
+.st-cell span {
+  font-size: calc(15 * var(--u));
+  color: var(--wood-600, #8a6a3e);
+}
+.st-cell b {
+  font-size: calc(28 * var(--u));
+  font-weight: 700;
+}
+
+/* 限定房 / 宿敵 的明細表(字比上面兩格小) */
+.st-table {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+}
+.st-tr {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  min-height: calc(19 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  border-radius: calc(8 * var(--u));
+  font-size: calc(15 * var(--u));
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: center;
+}
+.st-tr:not(.st-tr--head):nth-child(even) { background: rgba(125, 90, 52, 0.08); }
+/* 欄位標題跟格子標題同一列(省一行,手機塞得下):左「限定房」、右 場次 / 勝 / 勝率 */
+.st-tr--head {
+  min-height: calc(26 * var(--u));
+  margin-bottom: calc(3 * var(--u));
+  align-items: baseline;
+  font-size: calc(12 * var(--u));
+  font-weight: 700;
+  color: var(--wood-600, #8a6a3e);
+}
+.st-tr--head .st-title {
+  text-align: left;
+  color: var(--wood-800, #4a3418);
+}
+.st-tname {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-tr--rival { grid-template-columns: 2fr 1fr 1fr 1fr; }
+/* 宿敵只列 3 位 → 每列放大,總高跟限定房 4 列差不多 */
+.st-tr--rival:not(.st-tr--head) {
+  min-height: calc(25 * var(--u));
+  font-size: calc(16 * var(--u));
+}
+.st-tr--rival:not(.st-tr--head) .st-rival img {
+  width: calc(23 * var(--u));
+  height: calc(23 * var(--u));
+}
+.st-tr--btn {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.st-tr--btn:hover { background: rgba(125, 90, 52, 0.16) !important; }
+.st-rival {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+}
+.st-rival img {
+  flex: none;
+  width: calc(19 * var(--u));
+  height: calc(19 * var(--u));
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--wood-700, #7d5a34);
+}
+.st-rival span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 calc(10 * var(--u));
+  font-size: calc(14 * var(--u));
+  color: var(--wood-600, #8a6a3e);
+}

@@ -4,6 +4,8 @@ import type { LimitedMode } from '../game/limited'
 
 export type Screen = 'menu' | 'howto' | 'settings' | 'personalize' | 'leaderboard' | 'game' | 'tutorial' | 'campaign' | 'campaignStages'
 export type GameMode = 'ai' | 'host' | 'guest'
+/** 商城頁籤:貼圖|道具|主畫面(FRIENDS-SPEC §8.1) */
+export type ShopTab = 'sticker' | 'item' | 'home'
 
 export interface Settings {
   music: boolean
@@ -85,6 +87,8 @@ interface AppState {
   wantDaily: boolean
   wantReplays: boolean
   wantShop: boolean
+  /** 開商城時要落在哪個頁籤(「好友已滿」的〔去購買〕→ item);AccountButton 讀完清空 */
+  shopTab: ShopTab | null
   /** 好友功能要登入(資訊卡〔登入 / 註冊〕、?addfriend= 連結):AccountButton 開「登入 / 註冊」視窗 */
   wantLogin: boolean
   /** ?addfriend=代碼 深連結,登入後彈對方資訊卡(FRIENDS-SPEC §2.2 頁籤三) */
@@ -120,7 +124,7 @@ interface AppState {
   clearDaily: () => void
   openReplays: () => void
   clearReplays: () => void
-  openShop: () => void
+  openShop: (tab?: ShopTab) => void
   clearShop: () => void
   requestLogin: () => void
   clearLogin: () => void
@@ -147,6 +151,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   wantDaily: false,
   wantReplays: false,
   wantShop: false,
+  shopTab: null,
   wantLogin: false,
   pendingAddFriend: null,
   personalizeTab: null,
@@ -175,7 +180,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearDaily: () => set({ wantDaily: false }),
   openReplays: () => set({ wantReplays: true, screen: 'menu' }),
   clearReplays: () => set({ wantReplays: false }),
-  openShop: () => set({ wantShop: true, screen: 'menu' }),
+  openShop: (tab) => set({ wantShop: true, shopTab: tab ?? null, screen: 'menu' }),
   clearShop: () => set({ wantShop: false }),
   requestLogin: () => set({ wantLogin: true, screen: 'menu' }),
   clearLogin: () => set({ wantLogin: false }),

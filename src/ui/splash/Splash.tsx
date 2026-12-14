@@ -9,8 +9,12 @@ import { useAppStore } from '../../state/appStore'
 import { sfx } from '../../audio/sfx'
 import HeroArt from '../components/HeroArt'
 import Modal from '../components/Modal'
-import Button from '../components/Button'
+import Button, { IconMegaphone } from '../components/Button'
 import HeroFx from '../components/HeroFx'
+import AnnouncementModal from '../components/AnnouncementModal'
+import { useDots } from '../hooks/useDots'
+import { usePlatformStore } from '../../state/platformStore'
+import { LATEST_ANNOUNCE } from '../announcements'
 import { A2hsGuide, ENTER_TEXT, InstallGuide, SETUP, SETUP_TITLE, type SetupId } from './guides'
 import { AddHomeIcon, InstallIcon } from './icons'
 import './Splash.css'
@@ -31,6 +35,9 @@ export default function Splash({ onStart }: { onStart: () => void }) {
   const [guide, setGuide] = useState<SetupId | null>(null)
   const setup = useSetupItem()
   const canInstall = usePwaStore((s) => s.canInstall)
+  const [annOpen, setAnnOpen] = useState(false)
+  const dots = useDots()
+  const markSeen = usePlatformStore((s) => s.markSeen)
 
   // 東西載完(window load)才能進;萬一 load 一直不來,4 秒後也放行
   useEffect(() => {
@@ -84,6 +91,23 @@ export default function Splash({ onStart }: { onStart: () => void }) {
       <HeroFx />
       {/* 按鈕和看板 */}
       <div className="splash__ui">
+        {/* 12/14 使用者:公告從主畫面搬到這裡左上(紅點 = 最新一筆沒看過,帳號載好才亮) */}
+        <div className="splash__announce">
+          <Button
+            size="md" /* 12/14 使用者:介於原本小鈕和「進入遊戲」之間 */
+            variant="secondary"
+            icon={<IconMegaphone />}
+            dot={dots.announce}
+            onClick={() => {
+              sfx.unlock()
+              sfx.click()
+              setAnnOpen(true)
+              if (dots.announce) markSeen({ announce: LATEST_ANNOUNCE })
+            }}
+          >
+            公告
+          </Button>
+        </div>
         <div className="senter">
           {ready && ENTER_MOTES.map((m, i) => <span key={i} className="senter__mote" style={{ left: m.x, animationDelay: m.d, animationDuration: m.t }} aria-hidden />)}
           <button type="button" className={`woodbtn woodbtn--primary woodbtn--lg splash__enter${ready ? '' : ' is-loading'}`} disabled={!ready} onClick={enter}>
@@ -107,6 +131,8 @@ export default function Splash({ onStart }: { onStart: () => void }) {
         )}
       </div>
       <SetupGuide id={guide} onClose={() => setGuide(null)} />
+      {/* 開場頁 z-index 2500,彈窗要蓋過它(同圖解彈窗的 gguide__scrim) */}
+      <AnnouncementModal open={annOpen} onClose={() => setAnnOpen(false)} scrimClass="gguide__scrim" />
     </motion.div>,
     portalRoot(),
   )

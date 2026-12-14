@@ -43,3 +43,21 @@
 .danmaku-line--sys .danmaku-text {
   color: #ffe1a6;
 }
+/* 好友私訊(FRIENDS-SPEC §8.4):純黑底白字、細白框,和觀眾彈幕(半透明、名字金色)區隔;字一樣大 */
+.danmaku-line--dm {
+  background: rgba(0, 0, 0, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+.danmaku-line--dm .danmaku-by {
+  color: #fff;
+}
+/* 貼圖彈幕(FRIENDS-SPEC §8.6):佔 2 行高(一行文字約 = 字級*1.25 + 上下內距 10px;兩行再加中間 5px 間距) */
+.danmaku-layer { --dmk-stk: calc(clamp(12px, 1.9cqw, 15px) * 2.5 + 15px); } /* 兩行總高 - 自己的上下內距 10px */
+.danmaku-line--stk { align-items: center; padding-top: 5px; padding-bottom: 5px; }
+.danmaku-stk { display: inline-flex; align-items: center; justify-content: center; width: var(--dmk-stk); height: var(--dmk-stk); }
+.danmaku-line--dm .danmaku-by::before {
+  content: '私訊 ';
+  font-weight: 700;
+  opacity: 0.7;
+}

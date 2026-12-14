@@ -26,7 +26,7 @@ import {
   friendArrivals,
   type Invite,
 } from './friendLogic'
-import { pushReachable, kindOn } from './notifyKinds'
+import { pushReachable, kindOn, inDnd } from './notifyKinds'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -222,6 +222,41 @@ describe('通知種類表(A2、E1~E3)', () => {
     const p = { kinds: { invite: false } }
     expect(pushReachable(p, 1, 'invite')).toBe(false)
     expect(pushReachable(p, 1, 'online')).toBe(true)
+  })
+})
+
+describe('勿擾時段(§8.2)', () => {
+  // 台灣時間(UTC+8)某天的 hh:mm → ms
+  const tw = (h: number, m = 0) => Date.UTC(2026, 11, 9, h - 8, m)
+  const night = { on: true, from: '23:00', to: '08:00', tz: 480 }
+  it('沒開 = 不擋', () => {
+    expect(inDnd({ ...night, on: false }, tw(2))).toBe(false)
+    expect(inDnd(undefined, tw(2))).toBe(false)
+  })
+  it('跨午夜:23:00~08:00', () => {
+    expect(inDnd(night, tw(22, 59))).toBe(false)
+    expect(inDnd(night, tw(23, 0))).toBe(true)
+    expect(inDnd(night, tw(3))).toBe(true)
+    expect(inDnd(night, tw(7, 59))).toBe(true)
+    expect(inDnd(night, tw(8, 0))).toBe(false)
+    expect(inDnd(night, tw(12))).toBe(false)
+  })
+  it('同一天:13:00~14:00', () => {
+    const noon = { on: true, from: '13:00', to: '14:00', tz: 480 }
+    expect(inDnd(noon, tw(12, 59))).toBe(false)
+    expect(inDnd(noon, tw(13, 30))).toBe(true)
+    expect(inDnd(noon, tw(14))).toBe(false)
+  })
+  it('開始 = 結束 → 整天', () => {
+    expect(inDnd({ on: true, from: '09:00', to: '09:00', tz: 480 }, tw(17))).toBe(true)
+  })
+  it('時區用玩家存的(日本 UTC+9)', () => {
+    const jp = { on: true, from: '23:00', to: '08:00', tz: 540 }
+    expect(inDnd(jp, tw(22, 30))).toBe(true) // 台灣 22:30 = 日本 23:30
+  })
+  it('勿擾中 → 收不到', () => {
+    expect(pushReachable({ dnd: night }, 1, 'invite', tw(2))).toBe(false)
+    expect(pushReachable({ dnd: night }, 1, 'invite', tw(12))).toBe(true)
   })
 })
 

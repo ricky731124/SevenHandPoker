@@ -1,8 +1,11 @@
-import { ref, get, set, update, remove, onValue, runTransaction, serverTimestamp } from 'firebase/database'
+import { ref, get, set, update, remove, onValue, runTransaction, serverTimestamp, increment } from 'firebase/database'
 import { getDb } from './firebase'
 import { isBotId } from './bots'
 import {
   FRIEND_CODE_LEN,
+  FRIEND_CAP_DEFAULT,
+  FRIEND_CAP_MAX,
+  FRIEND_SLOT_PRICE,
   genFriendCode,
   normalizeFriendCode,
   checkSend,
@@ -18,6 +21,7 @@ import {
 } from '../game/friendLogic'
 import type { NotifyKindId, PushPrefs } from '../game/notifyKinds'
 import { pushReachable } from '../game/notifyKinds'
+import { dmWipePaths } from './dms'
 
 /**
  * 好友系統資料層(Firebase RTDB)。規格:docs/FRIENDS-SPEC.md §3。
@@ -103,6 +107,22 @@ export function subscribeMeta(uid: string, cb: (m: FriendMeta) => void): () => v
   })
 }
 
+/**
+ * 商城「好友名額 +1」(§8.1):重讀名額和鑽石 → 扣鑽 + cap+1 一次寫入。
+ * 'max' = 已到 25 人上限;'poor' = 鑽石不足。
+ */
+export async function buyFriendSlot(uid: string): Promise<'ok' | 'max' | 'poor'> {
+  const [metaSnap, diaSnap] = await Promise.all([get(r(`friendMeta/${uid}/cap`)), get(r(`users/${uid}/diamonds`))])
+  const cap = typeof metaSnap.val() === 'number' ? (metaSnap.val() as number) : FRIEND_CAP_DEFAULT
+  if (cap >= FRIEND_CAP_MAX) return 'max'
+  if ((typeof diaSnap.val() === 'number' ? (diaSnap.val() as number) : 0) < FRIEND_SLOT_PRICE) return 'poor'
+  await update(root(), {
+    [`friendMeta/${uid}/cap`]: cap + 1,
+    [`users/${uid}/diamonds`]: increment(-FRIEND_SLOT_PRICE),
+  })
+  return 'ok'
+}
+
 // ---- 好友清單 ----------------------------------------------------------------------------
 export type FriendsMap = Record<string, { since: number }>
 
@@ -139,6 +159,7 @@ export async function removeFriend(uid: string, other: string): Promise<void> {
     [`friendMeta/${uid}/n`]: Math.max(0, mine.n - 1),
     [`friendMeta/${other}/n`]: Math.max(0, theirs.n - 1),
     [`friendSent/${uid}/${other}`]: null, // 刪掉後想再加,不能卡在「已送出」
+    ...dmWipePaths(uid, other), // §8.4:雙方私訊一起刪
   })
 }
 

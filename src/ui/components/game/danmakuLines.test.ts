@@ -54,4 +54,14 @@ describe('彈幕：同時最多 6 行、15 秒消失、滿了擠掉最舊的', (
     expect(r.lines).toEqual(['c', 'd', 'e', 'f', 'g', 'h'])
     expect(r.dropped).toEqual(['a', 'b'])
   })
-})
+  it('貼圖佔 2 行:用行數擠掉最舊的', () => {
+    const rows = (x: string) => (x.startsWith('S') ? 2 : 1)
+    // 4 行文字 + 1 張貼圖 = 6 行剛好
+    expect(admitLines(['a', 'b', 'c', 'd'], ['S1'], 6, rows).lines).toEqual(['a', 'b', 'c', 'd', 'S1'])
+    // 再來一張貼圖 → 擠掉最舊兩行文字
+    const r = admitLines(['a', 'b', 'c', 'd', 'S1'], ['S2'], 6, rows)
+    expect(r.lines).toEqual(['c', 'd', 'S1', 'S2'])
+    expect(r.dropped).toEqual(['a', 'b'])
+    // 最舊是貼圖 → 擠掉它就夠了
+    expect(admitLines(['S1', 'a', 'b', 'c', 'd'], ['e'], 6, rows).lines).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })})

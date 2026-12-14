@@ -10,6 +10,8 @@
  * 唯一的密鑰是 VAPID 私鑰(wrangler secret,不進 git)。通知文字一律從資料庫讀,不信任呼叫者傳來的內容。
  */
 import { sendPush, type PushSub, type SendResult } from './webpush'
+// 勿擾判斷跟網頁共用同一份(純函式,wrangler 打包時一起帶進來)
+import { inDnd, type DndPrefs } from '../../src/game/notifyKinds'
 
 export interface Env {
   FB_PROJECT_ID: string
@@ -108,7 +110,7 @@ class Db {
 }
 
 type Presence = Record<string, { lastActive?: number; away?: boolean } | true>
-type Prefs = { kinds?: Record<string, boolean> } | null
+type Prefs = { kinds?: Record<string, boolean>; dnd?: DndPrefs } | null
 
 /** 有沒有任何連線「正在看遊戲畫面」(90 秒內有回報、而且不是暫離) */
 function watching(p: Presence | null, now: number): boolean {
@@ -140,6 +142,7 @@ async function handleInvite(env: Env, db: Db, me: string, to: string): Promise<R
   ])
   if (watching(presence, now)) return { skipped: 'watching' } // 他在看畫面 → 橫幅就夠了(E4)
   if (!kindOn(prefs, 'invite')) return { skipped: 'kind-off' } // E3
+  if (inDnd(prefs?.dnd, now)) return { skipped: 'dnd' } // §8.2:勿擾中直接不送、不補送
   if (!subs || !Object.keys(subs).length) return { sent: 0, devices: 0 }
   // 同一筆邀請只推一次(重複呼叫不會讓對方手機一直響);用呼叫者自己的 users/{me} 記
   const last = await db.get<{ to?: string; ts?: number }>(`users/${me}/lastInvitePush`)
@@ -175,6 +178,7 @@ async function handleOnline(env: Env, db: Db, me: string): Promise<Record<string
     ])
     if (watching(presence, now)) { why.push('watching'); continue } // 在看畫面的人看好友鈕就知道(E7)
     if (!kindOn(prefs, 'online')) { why.push('kind-off'); continue }
+    if (inDnd(prefs?.dnd, now)) { why.push('dnd'); continue }
     const rs = await pushAll(env, subs, {
       title: TITLE,
       body: `${name || '你的好友'} 上線了,來找他玩吧`,

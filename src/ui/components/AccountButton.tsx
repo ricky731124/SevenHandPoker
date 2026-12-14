@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '../../state/appStore'
+import { useAppStore, type ShopTab } from '../../state/appStore'
 import { useNetStore } from '../../state/netStore'
 import { usePlatformStore } from '../../state/platformStore'
 import { isUsernameTaken } from '../../platform/profile'
 import { validateUsername, validatePassword, validateDisplayName, clampDisplayName, DISPLAY_NAME_HINT } from '../../platform/auth'
 import { useToastStore } from '../../state/toastStore'
-import Button, { IconShop, IconCalendar, IconMegaphone, IconFilm } from './Button'
+import Button, { IconShop, IconCalendar, IconFilm } from './Button'
 import HighlightList from '../screens/HighlightList'
 import FriendScreen from '../screens/FriendScreen'
 import Modal from './Modal'
@@ -18,7 +18,6 @@ import { isOwnerName } from '../../game/lobbyChat'
 import { avatarSrc } from './PlayerAvatar'
 import Diamond from './game/Diamond'
 import { sfx } from '../../audio/sfx'
-import { ANNOUNCEMENTS, LATEST_ANNOUNCE } from '../announcements'
 import { SHOP_SIG } from '../../state/dots'
 import { useDots } from '../hooks/useDots'
 import './AccountButton.css'
@@ -93,9 +92,6 @@ export default function AccountButton() {
 
   const [dialog, setDialog] = useState<Dialog>(null)
   const [shopOpen, setShopOpen] = useState(false)
-  const [announceOpen, setAnnounceOpen] = useState(false)
-  // Accordion: which dated entry is open (single-open; -1 = all collapsed).
-  const [announceIdx, setAnnounceIdx] = useState(0)
   const [dailyOpen, setDailyOpen] = useState(false)
   const [highlightsOpen, setHighlightsOpen] = useState(false)
   const [fromGate, setFromGate] = useState(false)
@@ -142,7 +138,14 @@ export default function AccountButton() {
   // 聊天 CTA 觸發：開每日任務 / 賽事回放 / 商城 彈窗（開完清旗標）。
   useEffect(() => { if (wantDaily) { setDailyOpen(true); useAppStore.getState().clearDaily() } }, [wantDaily])
   useEffect(() => { if (wantReplays) { setHighlightsOpen(true); useAppStore.getState().clearReplays() } }, [wantReplays])
-  useEffect(() => { if (wantShop) { setShopOpen(true); useAppStore.getState().clearShop() } }, [wantShop])
+  const [shopTab, setShopTab] = useState<ShopTab>('sticker')
+  useEffect(() => {
+    if (!wantShop) return
+    setShopTab(useAppStore.getState().shopTab ?? 'sticker')
+    setShopOpen(true)
+    useAppStore.setState({ shopTab: null })
+    useAppStore.getState().clearShop()
+  }, [wantShop])
   // 打開商城(按鈕或聊天 CTA)→ 商城紅點消失
   useEffect(() => { if (shopOpen && dots.shop) markSeen({ shop: SHOP_SIG }) }, [shopOpen, dots.shop, markSeen])
   // 聊天 CTA 開每日任務也算看過
@@ -307,9 +310,7 @@ export default function AccountButton() {
               登入 / 註冊
             </Button>
           )}
-          <Button size="sm" variant="secondary" icon={<IconMegaphone />} dot={dots.announce} onClick={() => { setAnnounceIdx(0); setAnnounceOpen(true); if (dots.announce) markSeen({ announce: LATEST_ANNOUNCE }) }}>
-            公告
-          </Button>
+          {/* 公告鈕 12/14 使用者:搬到進入頁左上,主畫面不放(Splash.tsx) */}
         </div>
 
         {/* 每日任務:置於頭像/名稱下方(原公告位置),月曆 icon。點擊即當作「今日簽到」
@@ -401,46 +402,12 @@ export default function AccountButton() {
         )}
       </Modal>
 
-      <Shop open={shopOpen} onClose={() => setShopOpen(false)} />
+      <Shop open={shopOpen} initialTab={shopTab} onClose={() => { setShopOpen(false); setShopTab('sticker') }} />
       <DailyTasks open={dailyOpen} onClose={() => setDailyOpen(false)} />
       <HighlightList open={highlightsOpen} onClose={() => setHighlightsOpen(false)} />
       <FriendScreen />
 
-      {/* 公告彈窗 — 手風琴:日期項目愈新愈上、開一關一、進來預設展開第一筆;
-          最下方「特別感謝」固定展開,用於維護例程/相關公告。 */}
-      <Modal open={announceOpen} onClose={() => setAnnounceOpen(false)} onBack={() => setAnnounceOpen(false)} title={<><span className="announce-title-ico">📢</span> 更新公告</>} width={560} panelClass="modal__panel--announce">
-        <div className="announce">
-          {ANNOUNCEMENTS.map((a, i) => {
-            const open = announceIdx === i
-            return (
-              <div key={a.date} className={`announce__item${open ? ' announce__item--open' : ''}`}>
-                <button
-                  type="button"
-                  className="announce__toggle"
-                  onClick={() => { sfx.click(); setAnnounceIdx(open ? -1 : i) }}
-                >
-                  <span className="announce__date">{a.date}</span>
-                  <span className="announce__chev" aria-hidden>{open ? '▾' : '▸'}</span>
-                </button>
-                {open && (
-                  <ol className="announce__list">
-                    {a.items.map((it, k) => <li key={k}>{it}</li>)}
-                  </ol>
-                )}
-              </div>
-            )
-          })}
-
-          {/* 固定在最下方、永遠展開的致謝(無標題),用於維護例程/相關公告。 */}
-          <div className="announce__item announce__item--pinned">
-            <p className="announce__thanks">
-              感謝所有參與遊玩、提供建議的朋友們，你們的每一個回饋，都讓這款遊戲一步步變得更完整！希望能在遊戲中帶給你們更多的樂趣。
-              <br />
-              如果有任何想許願的功能、或是遇到 Bug，都歡迎隨時跟我分享，你們的意見對我來說都十分的重要。 🙏
-            </p>
-          </div>
-        </div>
-      </Modal>
+      {/* 公告彈窗 12/14 搬到進入頁(Splash)左上 → AnnouncementModal */}
 
       <RegisterForm open={dialog === 'register'} onClose={closeForm} onDone={() => setDialog('chooseName')} />
       <LoginForm open={dialog === 'login'} onClose={closeForm} onDone={finish} />

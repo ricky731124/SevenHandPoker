@@ -35,6 +35,10 @@ export interface DanmakuMsg {
   text: string
   by: string // 送出者顯示名(system 時空字串)
   system?: boolean
+  /** 好友私訊(FRIENDS-SPEC §8.4):黑底白字、停 4 秒 */
+  dm?: boolean
+  /** 貼圖彈幕(FRIENDS-SPEC §8.6):顯示貼圖本體、佔 2 行高;text 留著當無障礙文字 */
+  sticker?: string
 }
 
 export interface SpectateHandle {

@@ -28,6 +28,13 @@
   background: linear-gradient(to top, rgba(20, 4, 8, 0.55), rgba(20, 4, 8, 0));
 }
 
+/* 左上「公告」(12/14 從主畫面搬來;位置同主畫面左上那排 .acctbar) */
+.splash__announce {
+  position: absolute;
+  top: max(12px, var(--sa-t, 0px));
+  left: max(12px, calc(var(--sa-l, 0px) * 0.8));
+}
+
 /* 「進入遊戲」:木紋大按鈕,慢慢呼吸 + 微微的金光,周圍飄金色光粒子 */
 .senter {
   position: absolute;

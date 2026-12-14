@@ -36,6 +36,8 @@ import DanmakuLayer from '../components/game/DanmakuLayer'
 import ReplayControls from '../components/game/ReplayControls'
 import SpecEmoteLayer from '../components/game/SpecEmoteLayer'
 import BroadcasterDanmaku from '../components/game/BroadcasterDanmaku'
+import { useDmGameFeed, useMergedFeed } from '../components/DmFlash'
+import type { DanmakuMsg } from '../../net/spectate'
 import HandRankModal from '../components/game/HandRankModal'
 import ConfirmSubmit from '../components/game/ConfirmSubmit'
 import ShowdownModal from '../components/game/ShowdownModal'
@@ -298,6 +300,13 @@ function spectatorStatusText(engine: GameState, p1Name: string, p2Name: string):
   }
   if (engine.phase === 'draw') return '抽牌中…'
   return ''
+}
+
+const NO_DANMAKU: DanmakuMsg[] = []
+/** 觀戰 / 回放的彈幕區:觀眾彈幕(回放沒有)+ 好友私訊 */
+function SpecDanmaku({ feed }: { feed: DanmakuMsg[] }) {
+  const dm = useDmGameFeed()
+  return <DanmakuLayer feed={useMergedFeed(feed, dm)} />
 }
 
 export function GameBoard() {
@@ -893,7 +902,8 @@ export function GameBoard() {
       )}
 
       {/* 觀戰彈幕顯示層(右側中間 7 行 5 秒上推,Phase C)+ 觀戰吃到雙方貼圖(#6)。回放不顯示。 */}
-      {spec && !replay && <DanmakuLayer feed={g.spectateDanmaku} />}
+      {/* 好友私訊(FRIENDS-SPEC §8.4)觀戰 / 回放也跳在同一區 */}
+      {spec && <SpecDanmaku feed={replay ? NO_DANMAKU : g.spectateDanmaku} />}
       {spec && !replay && <SpecEmoteLayer />}
 
       {/* 廣播端(玩家):看觀眾彈幕/進出提示(開關預設開,#8)。 */}
@@ -917,6 +927,7 @@ export function GameBoard() {
           uid={foeUid ?? g.casualFoe?.botId ?? null}
           fallback={{ name: seats[foe].name, avatarId: seats[foe].avatarId }}
           onClose={() => setFoeCardOpen(false)}
+          inMatch
         />
       )}
 
@@ -926,6 +937,7 @@ export function GameBoard() {
           uid={specCard.uid}
           fallback={{ name: specCard.name, avatarId: specCard.avatarId }}
           onClose={() => setSpecCard(null)}
+          inMatch
         />
       )}
 

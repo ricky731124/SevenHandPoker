@@ -5,10 +5,11 @@ import {
   removeFriend,
   fetchPushReachable,
 } from '../net/friends'
-import { capOf, inviteNeedsWarn, type FriendStatus } from '../game/friendLogic'
+import { inviteNeedsWarn, type FriendStatus } from '../game/friendLogic'
 import { useFriendStore, currentMe, type InviteTarget } from '../state/friendStore'
 import { useToastStore } from '../state/toastStore'
 import { useAppStore } from '../state/appStore'
+import { useChatStore } from '../state/chatStore'
 import { sfx } from '../audio/sfx'
 import { isIOS, isStandalone } from '../platform/pwa'
 
@@ -17,9 +18,17 @@ import { isIOS, isStandalone } from '../platform/pwa'
  */
 
 const toast = (msg: string) => useToastStore.getState().show(msg)
-const fullMsg = () => {
-  const m = useFriendStore.getState().meta
-  return `你的好友已滿(${m.n}/${capOf(m)}),刪除好友後才能再加`
+/** 自己滿了 → 跳「好友已滿」視窗(FriendsLayer 畫,有〔去購買〕) */
+const showFull = () => {
+  useFriendStore.setState({ fullAsk: true })
+}
+
+/**
+ * 打開跟某個好友的私訊(§8.6):聊天室打開、停在私訊頁籤、右邊就是他(沒聊過的也會出現在左邊)。
+ * 全遊戲只有一套聊天室(ChatPanel):主畫面由 LobbyChat 掛(有大廳頁籤),其他畫面由 FriendsLayer 掛(只有私訊)。
+ */
+export function openDm(peer: string): void {
+  useChatStore.getState().openDm(peer)
 }
 
 let _busy = false
@@ -45,14 +54,14 @@ export async function addFriend(to: string): Promise<void> {
     if (res === 'sent' || res === 'became-friends') sfx.success()
     // iPhone 在 Safari 加好友(LINE 連結開出來的):提醒之後用主畫面的 App 玩,不用一直用 Safari
     const iosTab = isIOS() && !isStandalone() ? ',之後從主畫面的七手撲克開就看得到' : ''
+    if (res === 'self-full') return showFull()
     toast(
       res === 'sent' ? `已送出好友申請${iosTab}`
         : res === 'became-friends' ? `你們成為好友了!${iosTab.replace(/^,/, '')}`
           : res === 'already-friend' ? '你們已經是好友了'
             : res === 'already-sent' ? '已經送出過了,等對方回覆'
-              : res === 'self-full' ? fullMsg()
-                : res === 'peer-full' ? '對方好友已滿'
-                  : '找不到這個玩家',
+              : res === 'peer-full' ? '對方好友已滿'
+                : '找不到這個玩家',
     )
   })
 }
@@ -64,11 +73,11 @@ export async function acceptFriend(from: string): Promise<void> {
   await guard(async () => {
     const res = await acceptFriendRequest(me, from)
     if (res === 'ok') sfx.success()
+    if (res === 'self-full') return showFull()
     toast(
       res === 'ok' ? '你們成為好友了!'
-        : res === 'self-full' ? fullMsg()
-          : res === 'peer-full' ? '對方好友已滿'
-            : '這筆申請已經過期了',
+        : res === 'peer-full' ? '對方好友已滿'
+          : '這筆申請已經過期了',
     )
   })
 }

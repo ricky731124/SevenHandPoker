@@ -10,11 +10,14 @@ import { useToastStore } from '../../state/toastStore'
 import { lookupFriendCode, serverNow } from '../../net/friends'
 import { whenArrived } from '../../net/presence'
 import { callPush, isPushOn, pushBlock, refreshPushSub } from '../../platform/push'
-import { isInviteLive, onlineNoticeDue, friendArrivals, type ArrivalWatch } from '../../game/friendLogic'
+import { isInviteLive, onlineNoticeDue, friendArrivals, capOf, FRIEND_CAP_MAX, type ArrivalWatch } from '../../game/friendLogic'
 import { isFirebaseConfigured } from '../../firebaseApp'
 import { beginInvite } from '../friendActions'
 import { sfx } from '../../audio/sfx'
 import InviteBanner from './InviteBanner'
+import ChatPanel from './ChatPanel'
+import { useChatStore } from '../../state/chatStore'
+import { DmFlashCorner } from './DmFlash'
 
 /**
  * 好友系統的全域部分(App 掛一次):
@@ -180,15 +183,40 @@ export default function FriendsLayer() {
   const guestAsk = useFriendStore((s) => s.guestAsk)
   const closeGuestAsk = () => useFriendStore.setState({ guestAsk: false })
 
+  // 好友已滿(§8.1):〔去購買〕開商城道具頁。打牌 / 觀戰 / 回放中不跳走,改提示回主畫面再買。
+  const fullAsk = useFriendStore((s) => s.fullAsk)
+  const meta = useFriendStore((s) => s.meta)
+  const closeFullAsk = () => useFriendStore.setState({ fullAsk: false })
+  const canBuyMore = capOf(meta) < FRIEND_CAP_MAX
+  const goBuy = () => {
+    sfx.click()
+    closeFullAsk()
+    const app = useAppStore.getState()
+    if (app.screen !== 'menu' || app.spectateCode || app.replayData) {
+      useToastStore.getState().show('回主畫面後,到商城 → 道具購買好友名額')
+      return
+    }
+    const fs = useFriendStore.getState()
+    useFriendStore.setState({ linkCardUid: null })
+    fs.closeInfo()
+    fs.closeScreen()
+    app.openShop('item')
+  }
+
   const closeInfoRaw = useFriendStore((s) => s.closeInfo)
   const closeInfo = () => {
     useFriendStore.setState({ linkCardUid: null })
     closeInfoRaw()
   }
 
+  // 私訊(§8.6):主畫面以外(排行榜、等房…)也開同一個聊天室,但只有私訊頁籤;主畫面由 LobbyChat 掛
+  const lobbyHosts = useChatStore((s) => s.lobbyHosts)
+
   return (
     <>
       <InviteBanner />
+      {registered && <DmFlashCorner />}
+      {registered && lobbyHosts === 0 && <ChatPanel />}
       {/* 好友畫面點列、找朋友搜尋、?addfriend= 連結共用的資訊卡 */}
       {info && <PlayerInfoCard uid={info.uid} fallback={{ name: info.name, avatarId: info.avatarId }} onClose={closeInfo} />}
 
@@ -215,6 +243,18 @@ export default function FriendsLayer() {
         <div className="fr-modal-btns">
           <Button variant="secondary" onClick={() => { sfx.click(); answerPushAsk() }}>之後再說</Button>
           <Button onClick={() => { sfx.click(); answerPushAsk(); useAppStore.getState().openPersonalize('settings') }}>去設定</Button>
+        </div>
+      </Modal>
+
+      <Modal open={fullAsk} onClose={closeFullAsk} title="你的好友已滿" width={380}>
+        <p className="fr-modal-msg">
+          好友 {meta.n}/{capOf(meta)} 人。
+          <br />
+          {canBuyMore ? <>刪除好友,或到商城買「好友名額 +1」<br />就能再加。</> : <>已經是最多 {FRIEND_CAP_MAX} 人,刪除好友後才能再加。</>}
+        </p>
+        <div className="fr-modal-btns">
+          <Button variant="secondary" onClick={() => { sfx.click(); closeFullAsk() }}>知道了</Button>
+          {canBuyMore && <Button onClick={goBuy}>去購買</Button>}
         </div>
       </Modal>
 

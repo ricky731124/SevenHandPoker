@@ -5,6 +5,7 @@ import { useNetStore } from '../../state/netStore'
 import { useFriendStore } from '../../state/friendStore'
 import { setPresenceBusy } from '../../net/presence'
 import { recordRecentFoe } from '../../net/friends'
+import { setH2hFoe } from '../../net/h2h'
 
 /**
  * 好友系統接遊戲流程(FRIENDS-SPEC §2.2 / Q4 / E9),Game 畫面掛一次:
@@ -47,6 +48,9 @@ export function useFriendGameHooks(): void {
     const key = `${foe.id}:${matchKey}`
     if (recorded.current === key) return
     recorded.current = key
+    // 好友間戰績:這場結算時記到這個人頭上(§8.3);順便記房型 / 限定房玩法給「近10場」
+    const mode = useGameStore.getState().engine?.mode
+    setH2hFoe({ id: foe.id, k: online && room?.origin !== 'match' ? 'friend' : 'quick', ...(mode ? { m: mode } : {}) })
     void recordRecentFoe(myUid, foe.id, { name: foe.name, avatarId: foe.avatarId }).catch(() => {})
   }, [myUid, spectating, status, online, casualFoe, localMatchId, room])
 }

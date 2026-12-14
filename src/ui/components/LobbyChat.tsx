@@ -1,29 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import Modal from './Modal'
 import { avatarSrc } from './PlayerAvatar'
 import PlayerInfoCard, { type CardFallback } from './PlayerInfoCard'
 import { useLobby } from '../hooks/useLobby'
+import { useChatKbFit } from '../hooks/useChatKbFit'
+import { useFriendStore, useDmUnreadTotal } from '../../state/friendStore'
+import { useChatStore } from '../../state/chatStore'
+import ChatPanel from './ChatPanel'
+import { StickerArt } from './StickerArt'
 import { useAppStore } from '../../state/appStore'
 import { useCampaignStore } from '../../state/campaignStore'
 import { usePlatformStore } from '../../state/platformStore'
-import { STICKERS, getSticker } from '../../game/stickers'
+import { ownedStickers } from '../../game/stickers'
 import { sfx } from '../../audio/sfx'
 import type { LobbyMsg } from '../../net/lobby'
 import './LobbyChat.css'
 
 /**
  * 大廳聊天室（見 docs/LOBBY-AI-SPEC.md §3）。左下角 2 行縮合框（頭像+名字：內容/貼圖）
- * → 點擊開 Modal 彈窗（沿用既有 Modal、固定高度、貼圖盤浮動不撐高）。
+ * → 點擊開全遊戲共用的聊天室視窗 ChatPanel（FRIENDS-SPEC §8.6：大廳 + 私訊兩個頁籤；這裡只負責大廳那一頁）。
+ * 貼圖盤 = 自己擁有的（免費 + 買的，§8.6）。
  */
-
-// 聊天室貼圖 = 全部免費預設貼圖（emoji 那組，含新加的 生氣/愛心/再見）。
-const DEFAULT_STICKERS = STICKERS.filter((s) => s.free)
-
-function StickerGlyph({ id, size }: { id: string; size: number }) {
-  const def = getSticker(id)
-  if (def?.emoji) return <span style={{ fontSize: size, lineHeight: 1 }}>{def.emoji}</span>
-  return <span style={{ fontSize: size * 0.6, lineHeight: 1 }}>🂠</span>
-}
 
 function hhmmss(ts: number): string {
   if (!ts) return ''
@@ -66,7 +62,7 @@ function MsgRow({ m, myUid, onOpenCard }: { m: LobbyMsg; myUid: string | null; o
         <span className="lchat-name">{m.name}</span>
         <div className="lchat-bubrow">
           {m.type === 'sticker' && m.stickerId ? (
-            <div className="lchat-bubble lchat-bubble--sticker"><StickerGlyph id={m.stickerId} size={40} /></div>
+            <div className="lchat-bubble lchat-bubble--sticker"><StickerArt id={m.stickerId} size={64} /></div>
           ) : (
             <div className="lchat-bubble">{m.text}</div>
           )}
@@ -87,7 +83,23 @@ function MsgRow({ m, myUid, onOpenCard }: { m: LobbyMsg; myUid: string | null; o
 export default function LobbyChat() {
   const { messages, latest, send, notifyOpened } = useLobby()
   const myUid = usePlatformStore((s) => s.uid)
-  const [open, setOpen] = useState(false)
+  // 視窗開關 / 頁籤在 chatStore(§8.6 全遊戲一套聊天室);私訊頁籤註冊玩家才有
+  const dmOn = useFriendStore((s) => !!s.uid)
+  const dmUnread = useDmUnreadTotal()
+  const chatOpen = useChatStore((s) => s.open)
+  const chatTab = useChatStore((s) => s.tab)
+  const tab = dmOn ? chatTab : 'lobby'
+  const open = chatOpen && tab === 'lobby' // 「大廳那一頁」看得到
+  const emojis = usePlatformStore((s) => s.profile?.unlocked.emojis)
+  const myStickers = ownedStickers(emojis ?? {})
+  // 主畫面掛著 → 聊天室有大廳頁籤;離開主畫面 → 收起來(FriendsLayer 那套只有私訊)
+  useEffect(() => {
+    useChatStore.setState((s) => ({ lobbyHosts: s.lobbyHosts + 1 }))
+    return () => {
+      useChatStore.setState((s) => ({ lobbyHosts: Math.max(0, s.lobbyHosts - 1) }))
+      useChatStore.getState().close()
+    }
+  }, [])
   const [text, setText] = useState('')
   const [tray, setTray] = useState(false)
   const [hasNew, setHasNew] = useState(false)
@@ -105,33 +117,7 @@ export default function LobbyChat() {
   const kb = typing && coarse
 
   // 精簡模式：訊息區高度 = 可見高度能塞的量（扣掉彈窗其餘部分）。鍵盤升降/可見區變動時重算，並捲到最新。
-  useEffect(() => {
-    const list = listRef.current
-    if (!kb || !list) { if (list) list.style.height = ''; return }
-    const vv = window.visualViewport
-    const fit = () => {
-      const panel = list.closest('.modal__panel') as HTMLElement | null
-      if (!panel) return
-      const mw = parseFloat(getComputedStyle(panel).getPropertyValue('--fit')) || 1 // 彈窗放不下時的縮放(useFitHeight)
-      // 鍵盤上方看得到的高度(畫布座標,platform/viewport.ts 算好的 --vvh)
-      const visH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vvh')) || vv?.height || window.innerHeight
-      const avail = (visH * 0.92) / mw                          // 彈窗最多可用的高度(未縮放前的 px)
-      // 彈窗裡訊息區以外的部分(輸入列/內距/框線)。用 scrollHeight(內容全高)，offsetHeight 會被 max-height 夾住而算錯。
-      const others = panel.scrollHeight - list.offsetHeight
-      list.style.height = `${Math.max(40, Math.min(360, Math.floor(avail - others - 2)))}px`
-      if (atBottomRef.current) list.scrollTop = list.scrollHeight
-    }
-    fit()
-    vv?.addEventListener('resize', fit)
-    vv?.addEventListener('scroll', fit)
-    window.addEventListener('resize', fit)
-    return () => {
-      vv?.removeEventListener('resize', fit)
-      vv?.removeEventListener('scroll', fit)
-      window.removeEventListener('resize', fit)
-      list.style.height = ''
-    }
-  }, [kb])
+  useChatKbFit(listRef, kb, atBottomRef)
 
   const scrollToBottom = () => {
     const el = listRef.current
@@ -159,7 +145,7 @@ export default function LobbyChat() {
     const ro = new ResizeObserver(() => { if (atBottomRef.current || Date.now() < stickUntil.current) el.scrollTop = el.scrollHeight })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [open])
+  }, [open, tab])
 
   // 新訊息偵測用「最後一則 id」而非 length（訊息滿 50 則後 length 不再變 → 舊寫法會失效）。
   const lastId = messages.length ? messages[messages.length - 1].id : null
@@ -178,9 +164,17 @@ export default function LobbyChat() {
   }, [lastId, open])
 
   // 開啟彈窗 → 直接捲到底
-  useEffect(() => { if (open) requestAnimationFrame(scrollToBottom) }, [open])
+  useEffect(() => { if (open && tab === 'lobby') requestAnimationFrame(scrollToBottom) }, [open, tab])
 
-  const openPopup = () => { sfx.click(); setOpen(true); notifyOpened() }
+  // 有私訊未讀 → 打開時直接落在私訊頁籤(右邊自動選最上面那位)
+  const openPopup = () => {
+    sfx.click()
+    if (dmOn && dmUnread > 0) useChatStore.setState({ peer: null })
+    useChatStore.getState().openChat(dmOn && dmUnread > 0 ? 'dm' : 'lobby')
+  }
+  // 大廳那一頁被打開(含從私訊切過來)→ 告訴導演有人在看
+  useEffect(() => { if (open) notifyOpened() }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open) setTray(false) }, [open])
   const submitText = () => {
     const t = text.trim()
     if (!t) return
@@ -207,16 +201,17 @@ export default function LobbyChat() {
             <span className="lchat-fab__body">
               <b className="lchat-fab__name">{latest.name}：</b>
               {latest.type === 'sticker' && latest.stickerId
-                ? <span className="lchat-fab__sticker"><StickerGlyph id={latest.stickerId} size={16} /></span>
+                ? <span className="lchat-fab__sticker"><StickerArt id={latest.stickerId} size={16} inline /></span>
                 : latest.text}
             </span>
           </>
         ) : (
           <span className="lchat-fab__hint">💬 點我聊天</span>
         )}
+        {dmOn && dmUnread > 0 && <span className="dm-badge">{dmUnread > 99 ? '99+' : dmUnread}</span>}
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} onBack={() => setOpen(false)} title="聊天室" width={460} panelClass={`lchat-modal${kb ? ' lchat-modal--kb' : ''}`}>
+      <ChatPanel lobbyKb={kb} lobby={
         <div className="lchat-wrap">
           <div
             className="lchat-list"
@@ -242,9 +237,9 @@ export default function LobbyChat() {
           {/* 貼圖盤：懸浮在輸入列上方，不撐高彈窗 */}
           {tray && (
             <div className="lchat-tray">
-              {DEFAULT_STICKERS.map((s) => (
+              {myStickers.map((s) => (
                 <button key={s.id} type="button" className="lchat-tray__btn" title={s.name} onClick={() => sendSticker(s.id)}>
-                  <StickerGlyph id={s.id} size={24} />
+                  <StickerArt id={s.id} size={34} />
                 </button>
               ))}
             </div>
@@ -268,7 +263,7 @@ export default function LobbyChat() {
             <button type="button" className="lchat-send" onMouseDown={(e) => e.preventDefault()} onClick={submitText} disabled={!text.trim()}>發送</button>
           </div>
         </div>
-      </Modal>
+      } />
 
       {cardTarget && (
         <PlayerInfoCard uid={cardTarget.uid} fallback={cardTarget.fallback} onClose={() => setCardTarget(null)} />

@@ -51,7 +51,8 @@ export default function FriendButton({ guest }: { guest: boolean }) {
           </>
         )}
       </span>
-      {!guest && reqN > 0 && <span className="fbtn__dot">{reqN}</span>}
+      {/* 只算好友申請;私訊未讀看聊天室(FRIENDS-SPEC §8.6) */}
+      {!guest && reqN > 0 && <span className="fbtn__dot">{reqN > 99 ? '99+' : reqN}</span>}
     </button>
   )
 }

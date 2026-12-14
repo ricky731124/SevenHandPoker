@@ -6,7 +6,7 @@ import { useToastStore } from '../../state/toastStore'
 import { usePwaStore, promptInstall, isAndroid, isStandalone } from '../../platform/pwa'
 import { callPush, disablePush, enablePush, isPushOn, pushBlock } from '../../platform/push'
 import { savePushPrefs, subscribePushPrefs } from '../../net/friends'
-import { NOTIFY_KINDS, kindOn, type NotifyKindId, type PushPrefs } from '../../game/notifyKinds'
+import { NOTIFY_KINDS, DND_DEFAULT, hhmmToMin, kindOn, type DndPrefs, type NotifyKindId, type PushPrefs } from '../../game/notifyKinds'
 import { A2hsGuide, InstallGuide } from '../splash/guides'
 import { sfx } from '../../audio/sfx'
 
@@ -34,6 +34,7 @@ const chip = (on: boolean, dim = false): React.CSSProperties => ({
 })
 const msg: React.CSSProperties = { margin: '4px 0 12px', fontSize: 15, lineHeight: 1.6, color: 'var(--wood-800,#4a3418)', textAlign: 'center' }
 const btns: React.CSSProperties = { display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }
+const timeInput: React.CSSProperties = { font: 'inherit', fontSize: 16, padding: '4px 8px', borderRadius: 10, border: '2px solid var(--wood-600,#8a6a3e)', background: 'var(--parch-100,#fbf1d9)', color: 'var(--wood-800,#4a3418)' }
 
 export function PushSettingsRow() {
   const uid = usePlatformStore((s) => s.uid)
@@ -178,6 +179,16 @@ export function PushDetailModal({ open, uid, onClose }: { open: boolean; uid: st
     void savePushPrefs(uid, next).catch(() => toast('儲存失敗,請稍後再試'))
   }
 
+  // 勿擾(§8.2):時區用這台手機現在的,存檔時一起寫,伺服器照它換算
+  const dnd: DndPrefs = { ...DND_DEFAULT, ...(prefs?.dnd ?? {}) }
+  const saveDnd = (patch: Partial<DndPrefs>) => {
+    const nextDnd: DndPrefs = { ...dnd, ...patch, tz: -new Date().getTimezoneOffset() }
+    if (hhmmToMin(nextDnd.from) === null || hhmmToMin(nextDnd.to) === null) return
+    const next: PushPrefs = { ...(prefs ?? {}), dnd: nextDnd }
+    setPrefs(next)
+    void savePushPrefs(uid, next).catch(() => toast('儲存失敗,請稍後再試'))
+  }
+
   const test = async () => {
     if (testing) return
     sfx.click()
@@ -208,6 +219,24 @@ export function PushDetailModal({ open, uid, onClose }: { open: boolean; uid: st
           </div>
         )
       })}
+      <div style={{ ...row, alignItems: 'center', padding: '6px 4px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <span style={labelStyle}>勿擾</span>
+          <span style={{ fontSize: 12, color: 'var(--wood-600,#8a6a3e)', lineHeight: 1.4 }}>這段時間手機不彈通知,遊戲裡照常</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flex: '0 0 auto' }}>
+          <button style={chip(dnd.on)} onClick={() => { sfx.click(); saveDnd({ on: true }) }}>開</button>
+          <button style={chip(!dnd.on)} onClick={() => { sfx.click(); saveDnd({ on: false }) }}>關</button>
+        </div>
+      </div>
+      {dnd.on && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '2px 4px 6px', fontSize: 14, color: 'var(--parch-text)', fontWeight: 700 }}>
+          <input type="time" value={dnd.from} onChange={(e) => saveDnd({ from: e.target.value })} style={timeInput} aria-label="勿擾開始時間" />
+          <span>到</span>
+          <input type="time" value={dnd.to} onChange={(e) => saveDnd({ to: e.target.value })} style={timeInput} aria-label="勿擾結束時間" />
+          {dnd.from === dnd.to && <span style={{ fontSize: 12, color: 'var(--wood-600,#8a6a3e)' }}>(整天)</span>}
+        </div>
+      )}
       <div style={{ ...btns, marginTop: 14 }}>
         <Button variant="secondary" onClick={() => void test()} disabled={testing}>{testing ? '傳送中…' : '傳一則測試推播給我'}</Button>
         <Button onClick={onClose}>完成</Button>

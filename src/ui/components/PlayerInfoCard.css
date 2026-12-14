@@ -85,6 +85,89 @@
   color: #2e9c52;
   font-weight: 700;
 }
+/* 名字 + 綠色「好友」小標(12-14:原本右邊的「✓ 已是好友」移到這裡,右邊留給邀戰 / 私訊) */
+.pic__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pic__ftag {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: #2f7a24;
+  background: #e1f3d6;
+  border: 1px solid #9bcf86;
+  border-radius: 7px;
+  padding: 3px 6px;
+}
+/* 好友間戰績(FRIENDS-SPEC §8.3):原本那一行改成醒目膠囊,高度不變;點了看近 10 場 */
+.pic__h2h {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 1px;
+  padding: 1px 10px 1px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #d08a3c;
+  background: linear-gradient(#fff6df, #ffe7b8);
+  box-shadow: 0 1px 0 rgba(122, 61, 16, 0.25);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  color: #7a3d10;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.pic__h2h b {
+  font-size: 15px;
+  color: #c0501a;
+}
+.pic__h2h i {
+  font-style: normal;
+  margin-left: 2px;
+  font-size: 14px;
+}
+.pic__h2h:active { transform: translateY(1px); }
+/* 好友按鈕列裡的邀戰 / 私訊:比好友畫面的 fr-btn 小一號 */
+.pic__friend .fr-btn {
+  padding: 5px 10px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+/* 近 10 場 */
+.pic-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pic-log__row {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid var(--parch-edge, #d9c39a);
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--wood-text, #4a3418);
+}
+.pic-log__time { color: var(--parch-muted, #8a6a3e); font-size: 13px; }
+.pic-log__room { font-weight: 700; }
+.pic-log__res { font-weight: 900; color: #8a6a3e; white-space: nowrap; }
+.pic-log__res--w { color: #c0501a; }
+.pic-log__res small { font-size: 11px; font-weight: 700; color: var(--parch-muted, #8a6a3e); }
 
 /* 牌組 / 成就 固定各佔一半(對齊下面的兩欄戰績),不因沒牌組或不足 3 張而往左靠。 */
 .pic__decks {

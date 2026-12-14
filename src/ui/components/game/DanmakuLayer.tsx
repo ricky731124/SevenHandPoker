@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { DanmakuMsg } from '../../../net/spectate'
-import { admitLines, DANMAKU_LIFE_MS } from './danmakuLines'
+import { admitLines, DANMAKU_LIFE_MS, DANMAKU_MAX_LINES, DANMAKU_STICKER_ROWS } from './danmakuLines'
+import { DM_FLASH_MS } from '../../../game/dmLogic'
+import { StickerArt } from '../StickerArt'
+
+const rowsOf = (m: DanmakuMsg) => (m.sticker ? DANMAKU_STICKER_ROWS : 1)
 import './DanmakuLayer.css'
 
 /**
@@ -27,9 +31,17 @@ export default function DanmakuLayer({ feed }: { feed: DanmakuMsg[] }) {
       processed.current.add(m.id)
       fresh.push(m)
     }
+    // 串裡已經沒有的(例:玩家把觀眾彈幕關掉 → 彈幕串清空)馬上收掉;私訊那串不受影響
+    const alive = new Set(feed.map((m) => m.id))
+    setLines((cur) => {
+      if (cur.every((l) => alive.has(l.id))) return cur
+      const keep = cur.filter((l) => alive.has(l.id))
+      for (const l of cur) if (!alive.has(l.id)) { clearTimeout(timers.current[l.id]); delete timers.current[l.id] }
+      return keep
+    })
     if (!fresh.length) return
     setLines((cur) => {
-      const { lines: next, dropped } = admitLines(cur, fresh)
+      const { lines: next, dropped } = admitLines(cur, fresh, DANMAKU_MAX_LINES, rowsOf)
       for (const d of dropped) {
         clearTimeout(timers.current[d.id])
         delete timers.current[d.id]
@@ -45,7 +57,7 @@ export default function DanmakuLayer({ feed }: { feed: DanmakuMsg[] }) {
       timers.current[m.id] = setTimeout(() => {
         delete timers.current[m.id]
         setLines((cur) => cur.filter((l) => l.id !== m.id))
-      }, DANMAKU_LIFE_MS)
+      }, m.dm ? DM_FLASH_MS : DANMAKU_LIFE_MS) // 好友私訊停 4 秒(§8.4)
     }
   }, [lines])
 
@@ -65,14 +77,18 @@ export default function DanmakuLayer({ feed }: { feed: DanmakuMsg[] }) {
           <motion.div
             key={m.id}
             layout
-            className={`danmaku-line${m.system ? ' danmaku-line--sys' : ''}`}
+            className={`danmaku-line${m.system ? ' danmaku-line--sys' : ''}${m.dm ? ' danmaku-line--dm' : ''}${m.sticker ? ' danmaku-line--stk' : ''}`}
             initial={{ opacity: 0, x: 44 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 44 }}
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
           >
             {!m.system && <span className="danmaku-by">{m.by}</span>}
-            <span className="danmaku-text">{m.text}</span>
+            {m.sticker ? (
+              <span className="danmaku-stk" aria-label={m.text}><StickerArt id={m.sticker} size="var(--dmk-stk)" /></span>
+            ) : (
+              <span className="danmaku-text">{m.text}</span>
+            )}
           </motion.div>
         ))}
       </AnimatePresence>

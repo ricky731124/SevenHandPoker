@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import Modal from './Modal'
 import Button from './Button'
 import Diamond from './game/Diamond'
+import ShopItems from './ShopItems'
 import { usePlatformStore } from '../../state/platformStore'
+import type { ShopTab } from '../../state/appStore'
 import { STICKERS, stickerPrice, stickerSrc, type StickerDef } from '../../game/stickers'
 import { sfx } from '../../audio/sfx'
 import '../screens/Panel.css'
@@ -19,11 +21,13 @@ const PAID = STICKERS.filter((s) => !s.free)
 
 type BuyResult = { ok: boolean; name: string; id: string; error?: string }
 
-export default function Shop({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function Shop({ open, onClose, initialTab = 'sticker' }: { open: boolean; onClose: () => void; initialTab?: ShopTab }) {
   const diamonds = usePlatformStore((s) => s.profile?.diamonds) ?? 0
   const owned = usePlatformStore((s) => s.profile?.unlocked.emojis) ?? {}
   const buySticker = usePlatformStore((s) => s.buySticker)
-  const [tab, setTab] = useState<'sticker' | 'home'>('sticker')
+  const [tab, setTab] = useState<ShopTab>(initialTab)
+  // 從「好友已滿」的〔去購買〕開進來 → 直接落在道具頁
+  useEffect(() => { if (open) setTab(initialTab) }, [open, initialTab])
   const [info, setInfo] = useState(false)
   const [confirm, setConfirm] = useState<StickerDef | null>(null)
   const [busy, setBusy] = useState(false)
@@ -54,6 +58,7 @@ export default function Shop({ open, onClose }: { open: boolean; onClose: () => 
           </button>
           <div className="pz__tabs">
             <button className={`pz__tab${tab === 'sticker' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('sticker') }}>貼圖</button>
+            <button className={`pz__tab${tab === 'item' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('item') }}>道具</button>
             <button className={`pz__tab${tab === 'home' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('home') }}>主畫面</button>
           </div>
           <span style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 8, fontFamily: 'var(--font-display)', fontWeight: 800, color: 'var(--wood-text)', fontSize: 24 }}>
@@ -91,6 +96,8 @@ export default function Shop({ open, onClose }: { open: boolean; onClose: () => 
                 )
               })}
             </div>
+          ) : tab === 'item' ? (
+            <ShopItems />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 220, color: 'var(--parch-text)', opacity: 0.55, fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 18 }}>
               敬請期待

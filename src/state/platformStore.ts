@@ -36,6 +36,10 @@ import {
   writeMatchRecord as persistMatchRecord,
   claimAchievementRewards,
   buySticker as persistBuySticker,
+} from '../platform/profile'
+import { recordH2h } from '../net/h2h'
+import { limStatKey } from '../game/limited'
+import {
   saveActiveSeries as persistActiveSeries,
   type Profile,
   type ActiveSeries,
@@ -618,6 +622,10 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     // soloGames/pvpGames… 覆寫成 1/0,洗掉真實累積。未載入就不寫(boot 補判改為等
     // profile 載入後才呼叫,見 App.whenProfileReady)。
     if (!get().profile) return
+    // 好友間戰績(FRIENDS-SPEC §8.3):跟真人勝負同一個出口,同樣只算一次
+    // 這場沒打完(engine 還沒 ended)= 有人中離:贏 = 對方跑了、輸 = 我跑了 →「近10場」標(中離)
+    const quit = !!end?.engine && end.engine.phase !== 'ended'
+    if (category === 'pvp') void recordH2h(uid, won, !!opts?.silentDaily, quit).catch(() => {})
     const prof = get().profile!
     const s = achStatsOf(prof) // stats + 主線大關數 / 付費貼圖 / 累計鑽石(只拿來算,不寫回)
     // Absolute stat values (streak resets → read-modify-write).
@@ -638,6 +646,12 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
       const streak = won ? (s.soloStreak ?? 0) + 1 : 0
       next.soloStreak = streak
       next.soloBestStreak = Math.max(s.soloBestStreak ?? 0, streak)
+    }
+    // 戰績頁「限定房」格:每種玩法的場次 / 勝(真人、電腦都算;這版上線才開始記)
+    const limMode = end?.engine?.mode
+    if (limMode) {
+      next[limStatKey(limMode, 'Games')] = (s[limStatKey(limMode, 'Games')] ?? 0) + 1
+      next[limStatKey(limMode, 'Wins')] = (s[limStatKey(limMode, 'Wins')] ?? 0) + (won ? 1 : 0)
     }
     // 快速配對(真人或人機)完成的場數 → 新手成就「以牌會友」。朋友房不算。
     if (opts?.quick) next.quickGames = (s.quickGames ?? 0) + 1
