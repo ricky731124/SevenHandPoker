@@ -133,8 +133,9 @@ export const LIMITED_ROTA: { mode: LimitedMode; days: number[]; label: string }[
  * 測試期固定玩法(spec §0):有設定時,不管星期幾都是這一種。四種都測完才改成 null 開星期輪替。
  * 步驟 1 = 百鬼夜行;步驟 2 = 空城計(2026-10-29 使用者定:直接切,百鬼暫時下架);
  * 步驟 3 = 撲朔迷離(2026-10-30 使用者手機測);步驟 4 = 火力全開(2026-11-01 使用者說上版並切過去)。
+ * 2026-12-15 使用者定:四種都測完,改成 null → 照 LIMITED_SCHEDULE 星期輪值。
  */
-export const LIMITED_TEST_MODE: LimitedMode | null = 'fire'
+export const LIMITED_TEST_MODE: LimitedMode | null = null
 
 const TAIWAN_OFFSET_MS = 8 * 60 * 60 * 1000
 

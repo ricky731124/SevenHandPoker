@@ -56,9 +56,14 @@ describe('牌組', () => {
 })
 
 describe('排程', () => {
-  it('測試期固定玩法(步驟 4 = 火力全開)', () => {
-    expect(LIMITED_TEST_MODE).toBe('fire')
-    for (let d = 0; d < 7; d++) expect(limitedModeAt(Date.UTC(2026, 9, 26 + d, 3))).toBe('fire')
+  it('照星期輪值(12/15 起,台灣時間換日)', () => {
+    expect(LIMITED_TEST_MODE).toBeNull()
+    // 2026-12-14 是星期一;UTC 03:00 = 台灣 11:00
+    const week = Array.from({ length: 7 }, (_, d) => limitedModeAt(Date.UTC(2026, 11, 14 + d, 3)))
+    expect(week).toEqual(['ghost', 'blank', 'fire', 'ghost', 'blank', 'mixed', 'fire'])
+    // 換日點 = 台灣 00:00:星期一 UTC 15:59 還是星期一,16:00 就是星期二
+    expect(limitedModeAt(Date.UTC(2026, 11, 14, 15, 59))).toBe('ghost')
+    expect(limitedModeAt(Date.UTC(2026, 11, 14, 16, 0))).toBe('blank')
   })
   it('輪值表:同玩法的星期併一列(§8.2)', () => {
     expect(LIMITED_ROTA.map((r) => [r.label, r.mode])).toEqual([
