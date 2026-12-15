@@ -208,6 +208,7 @@ function _attachHost(code: string, opts?: AttachOpts): () => void {
       p1,
       p2,
       initial: engine,
+      special: useGameStore.getState().special, // Live 卡標「特殊房」
       onWatchers: (n) => useGameStore.setState({ broadcastWatchers: n }),
       // §6 配對方式:房間 origin='match'(快速配對) / 'friend'(對戰好友);舊房缺 → friend。
       buildReplay: () => ({

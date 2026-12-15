@@ -43,6 +43,8 @@ export function startBroadcast(opts: {
   p1: LivePlayer
   p2: LivePlayer
   initial: GameState
+  /** 特殊房 → Live 卡標「特殊房」(限定房看 initial.mode,不標這個)。 */
+  special?: boolean
   /** 觀戰人數變動回呼(#7:讓廣播端玩家知道自己被幾個人監控)。 */
   onWatchers?: (n: number) => void
   /** §6 賽事回放:取這場的棋譜(+房型/配對方式)→ push。回 null / 空 → 不 push。 */
@@ -67,7 +69,7 @@ export function startBroadcast(opts: {
   }
 
   // Create the Live card + arm crash cleanup (a hard-closed tab won't run end()/stop()).
-  void writeLiveEntry(code, opts.p1, opts.p2, opts.initial.mode)
+  void writeLiveEntry(code, opts.p1, opts.p2, opts.initial.mode, opts.special)
   void onDisconnect(liveNode).remove().catch(() => {})
   void onDisconnect(spectateNode).remove().catch(() => {})
 

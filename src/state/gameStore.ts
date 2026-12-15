@@ -41,9 +41,9 @@ import { brainTag } from '../net/replays'
 import { fetchBotRecord, patchLivePlayerRecord, type LivePlayer } from '../net/liveIndex'
 import { saveLocalMatch, clearLocalMatch, newLocalMatchId, type LocalSnapshot } from '../net/localMatch'
 import type { SeriesState } from '../game/campaign'
-import { aiPick } from '../game/ai'
-import { bossChooseSpecial, rollMain, type BossRuntime, type PickMain } from '../game/bossAI'
-import { fireChooseSpecial, fireLearn, fireLoadout, suitPlayCheck, type FireDecision } from '../game/fireAI'
+import { rollMain, type BossRuntime, type PickMain } from '../game/bossAI'
+import { fireLoadout } from '../game/fireAI'
+import { aiLearn, decideAiSpecial } from '../game/aiSpecial'
 import { defaultLimitedBrain } from '../game/limitedAI'
 import { useToastStore } from './toastStore'
 import { usePlatformStore } from './platformStore'
@@ -150,6 +150,7 @@ function beginCasualBroadcast(
     p1,
     p2,
     initial: engine,
+    special: useGameStore.getState().special, // Live 卡標「特殊房」
     onWatchers: (n) => useGameStore.setState({ broadcastWatchers: n }),
     buildReplay: () => ({ special: useGameStore.getState().special, matchType: 'casual' as const, moves: useGameStore.getState().moveLog, brain: brainTag(useGameStore.getState().aiBoss, useGameStore.getState().aiLoadout) }), // §6 快速配對 vs 人機
   })
@@ -1965,19 +1966,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!engine || online || !special || engine.phase !== 'pick') return false
     const ai = engine.turn
     if (ai === me || engine.specialUsed[ai]) return false
-    // 火力全開 → fireAI(帶 5 用 3);主線 boss / 快配人機 → bossChooseSpecial(招牌卡等);
-    // 特殊房對戰電腦 → 同一套 boss 用卡,但花色卡只在「這手就出那個同花」時用(2026-10-31)。
-    let decision: FireDecision | null
-    if (engine.mode === 'fire') {
-      decision = fireChooseSpecial(engine, ai, aiLoadout, aiBoss ?? defaultLimitedBrain('fire'))
-    } else if (aiBoss) {
-      decision = bossChooseSpecial(engine, ai, aiLoadout, aiBoss.profile, { signature: aiBoss.signature })
-    } else {
-      decision = bossChooseSpecial(engine, ai, aiLoadout)
-      if (decision?.targetIds && getSpecialCard(decision.card)?.suit) {
-        decision = suitPlayCheck(engine, ai, decision.card, decision.targetIds, (after) => aiPick(after, ai))
-      }
-    }
+    // 決定用哪張:共用 decideAiSpecial(大廳表演賽也用同一套,見 game/aiSpecial.ts)
+    const decision = decideAiSpecial(engine, ai, aiLoadout, aiBoss)
     if (!decision) return false
     const def = getSpecialCard(decision.card)
     const randomCard = decision.card === 'swap' || decision.card === 'refresh' || decision.card === 'explode'
@@ -1994,9 +1984,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ aiForcedPick: decision.thenPick ?? null })
     // 資訊卡強化打法 (#5): record what the boss legitimately learned so its later
     // picks/placements can act on it (spy → true-strength reads; peek → sure draw-hold).
-    if (aiBoss && engine.mode === 'fire') set({ aiBoss: fireLearn(aiBoss, decision.card, next, ai) })
-    else if (aiBoss && decision.card === 'spy') set({ aiBoss: { ...aiBoss, spySeen: true, spyHand: next.hands[otherPlayer(ai)] } })
-    else if (aiBoss && decision.card === 'peek') set({ aiBoss: { ...aiBoss, peekDraw: peekNextDraw(next, ai) } })
+    if (aiBoss) {
+      const learned = aiLearn(aiBoss, decision.card, next, ai)
+      if (learned !== aiBoss) set({ aiBoss: learned })
+    }
     // §特殊牌:記通知 + 鏡射給觀戰(bot 換牌也要即時更新,否則觀戰看到的牌對不上)。
     const n = Date.now()
     const refreshed = decision.card === 'refresh'

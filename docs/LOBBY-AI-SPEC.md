@@ -264,7 +264,7 @@ reactRules:  { when: Condition, say: poolRef|Line[], cta?: Cta }[]  // 有序；
 - **收尾政策（2026-09-20 改，取代原「開局 5 分硬上限含暫停」）**：**有人在驅動(驅動者心跳新鮮)就一直跑到自然結束、存回放**(背景節流跑慢也會跑完);驅動者短暫掉線 >10s → 別的活人接手續跑;**驅動者消失 >3 分且沒人接手 = 遺棄 → `closeExhibition` 收掉、不存回放**。原本「連暫停時間都算的 5 分硬上限」會讓觀眾分心一下就被砍(還不存回放),使用者要求改掉。
 - **🔒 計分**：打完 `flipLiveEnded` + **只 `pushHighlight`（全域 replays）**；p1/p2 uid 存 botId(頭像可點看 persona 戰績,同 casual)、isBot:true(metadata,不顯示)；**不 pushUserReplay、不 recordBotResult、不寫 bots/**。
 - **雙租(2026-09-20 補)**：`net/bots.ts` 加 `leaseBotsById(uid, ids[])` / `releaseBotsById(ids[])`（transaction 依 id 占兩隻 + onDisconnect;leaseBot 是單租設計故另開）。開場占兩隻、**接手續播依 id 重占**(交接空窗不被別桌撈走)、打完/逾時/孤兒回收都 release。→ 根除「跟別桌 casual 撞同名」。
-- **v1 範圍 / 取捨（可日後升級）**：**一般房**(無特殊牌;moves 只 pick/place)。特殊房之後加(要 bossChooseSpecial 套用 + rt 追蹤 + rebuild)。
+- ~~**v1 範圍 / 取捨（可日後升級）**：**一般房**(無特殊牌;moves 只 pick/place)。特殊房之後加(要 bossChooseSpecial 套用 + rt 追蹤 + rebuild)。~~ → **2026-12-15 已加特殊房 / 限定房,見 §11.7。**
 - **觀戰人數(眼睛)**：驅動者訂閱 `spectate/{code}/watch` → `writeSpectatorCount`(之前漏了、眼睛恆 0,已修)。
 - **測試帳號靜音**：`net/lobby.ts` `LOBBY_MUTE_USERS = ['ka','kaka']`（帳號名,大小寫不敏感);名單內的 client **不主持/不驅動/不觸發**大廳 AI,方便正式機/local 同庫用測試帳號開發不被洗版。(useLobby muted → 略過 active/host 效果。)
 - **動到的原程式**：`database.rules.json`(加 lobbyExhibition)、`src/ui/hooks/useLobby.ts`(接線+新到訪偵測+靜音)、`src/net/lobby.ts`(subscribeActive 多回 uid 集合 + LOBBY_MUTE_USERS)、`src/net/bots.ts`(加雙租 func)、`src/net/spectate.ts`(重連重掛在席,修手機切 LINE 觀戰掉線)。`exhibition.ts` 新檔;broadcast/state/bossAI/liveIndex/replays/casualBots **只複用未改**。
@@ -283,6 +283,17 @@ reactRules:  { when: Condition, say: poolRef|Line[], cta?: Cta }[]  // 有序；
 - **移除**：所有 DEV 種資料工具（`__seedOrphanExhibition`/`__delOrphan`/`__seedDeadCard`）已刪,不留垃圾。
 - **修「LiveBoard 顯示 0 場、卻說『已有 live 擋著不開』」**(使用者實測回報):`noOtherLive()` 原本信 raw liveIndex 的 `status:'live'`,漏了套 LiveBoard 那道「死表演賽卡」濾鏡 → 兩邊打架。改成共用同一判準:**雙方都是人機、又不是當前 `mState` 的 live 卡 = 死卡 → 不擋開場**;只有真人/casual 的 live(至少一方非人機)才擋。skip log 也改成印出「到底哪個 code 在擋」,以後不用猜。
 - 實測(dev+實際 Firebase)：孤兒場進場自動清（🧹 log）、觀戰 9s→「這一場結束了」導回、`lobbySeen` 由 host 正常寫入。
+
+### 11.7 表演賽加特殊房 / 限定房（2026-12-15,使用者定案）
+- **房型比例**：一般 30% / 特殊 30% / 限定 40%（`ROOM_ODDS`）。限定房 = **開場當下**的星期輪值(`limitedModeAt`),打到跨日照開場玩法打完。
+- **帶卡**：特殊房兩隻人機各從**全部卡**隨機帶 3 張(`rollCasualBot`,同快配人機;不受玩家解鎖限制)。火力全開照 `fireLoadout`(打法 2 張固定 + 隨機 3 張)。百鬼 / 空城計 / 撲朔迷離沒有卡,出牌放牌走限定層(`aiPick/aiPlace` 依 `state.mode` 自動分派)。
+- **用卡**：人機用卡判斷抽成 `src/game/aiSpecial.ts`(`decideAiSpecial` + `aiLearn`),遊戲畫面 `gameStore.aiMaybeSpecial` 和表演賽共用,快配行為不變。表演賽出牌前先問要不要用卡 → 用了就錄進棋譜(有隨機的卡連 rng)、推 `fx` 給觀眾(觀戰端照舊跳提示 / 播爆破、死神之眼、強迫更新動畫)、**等演出播完**(爆破 3.8s / 死神之眼 3.6s / 其他 2.8s)才出牌。花色卡換完照 `thenPick` 出。
+- **接手**：人機用卡學到的(讓我看看 → 對手手牌;偷窺 → 下次補牌;被強迫更新 → 偷窺作廢)只在驅動者記憶體 → `rebuildExhibition` 從棋譜重算回來,接手後人機不失憶。直播和重建共用 `applySpecialMove`,算出來保證一樣。
+- **節點搬到 `lobbyExhibition/v2`**:舊版程式看不懂特殊卡 / 限定牌組,若接手會重建錯、整場卡死 → 新版只用子節點 v2,舊版看不到就不會接手;舊版 host 開場 transaction 看到根節點有東西又不是 ended → 放棄,不會兩邊各開一場。新版開場在根節點做 transaction:v2 有 live / 舊版根節點那場驅動 3 分內有心跳 → 不開;否則整個根節點換成 `{v2}`。**規則不用重新發布**(lobbyExhibition 本來就涵蓋子節點)。過渡期:舊版玩家看不到新版開的表演賽卡(它們的 LiveBoard 濾鏡只認根節點),重新整理後就正常。
+- **回放**:`special` / `mode` 照實存;人機打法字串(brain)開場就算好存在 `ExSide.brain`(含帶卡)。
+- **LiveBoard「特殊房」標籤**(所有特殊房:快配人機、朋友房、快配真人、表演賽):`liveIndex/{code}.special = true`,卡片顯示低調金色「特殊房」;限定房(含火力全開)只標玩法名。舊卡片沒有這欄 = 不標。
+- **DEV**:F12 `__exhibition.force('special' | 'limited' | 'ghost' | 'blank' | 'mixed' | 'fire' | 'normal')` → `__exhibition.open()` 直接開一場(不必是 host);`__exhibition.close()` 收掉;`await __exhibition.peek()` 看節點。
+- **測試**:`src/game/exhibition.test.ts`:比例、帶卡、每種房型各無頭跑 40 場(一半中途接手,檢查重建後牌桌 / 人機記憶一致、回放最後贏家一致)。特殊房平均每場用 1.95 張、火力全開 5.92 張。
 
 ---
 

@@ -222,6 +222,11 @@
   background: #2a2a2f;
   color: #ffa24d;
 }
+/* 特殊房(2026-12-15):低調金色,跟各限定玩法的顏色分開 */
+.livecard__mode--special {
+  background: #9a7a2e;
+  color: #fff8e6;
+}
 .livecard__watchers {
   margin-left: auto;
   font-size: 18px; /* 眼睛/數量再大,與 LIVE 齊平(#1) */

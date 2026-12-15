@@ -35,7 +35,11 @@ function LiveCard({ entry, myUid }: { entry: LiveEntry; myUid: string | null }) 
         ) : (
           <span className="livecard__ended-tag">已結束</span>
         )}
-        {entry.mode && <span className={`livecard__mode livecard__mode--${entry.mode}`}>{LIMITED_INFO[entry.mode]?.name}</span>}
+        {entry.mode ? (
+          <span className={`livecard__mode livecard__mode--${entry.mode}`}>{LIMITED_INFO[entry.mode]?.name}</span>
+        ) : entry.special ? (
+          <span className="livecard__mode livecard__mode--special">特殊房</span>
+        ) : null}
         {live ? (
           <span className="livecard__watchers" title="觀戰人數">
             👁 {entry.spectators ?? 0}

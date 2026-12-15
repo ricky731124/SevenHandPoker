@@ -3,20 +3,25 @@ import { getDb } from '../net/firebase'
 import { currentUser } from '../platform/auth'
 import { CONN_ID } from '../net/lobby'
 import {
-  createGame, applyPick, applyPlace, applyDraw, resolveShowdown, otherPlayer,
+  createGame, applyPick, applyPlace, applyDraw, applySpecial, resolveShowdown, otherPlayer,
   type GameState, type PlayerId,
 } from './state'
-import { bossPick, bossPlace, type BossRuntime } from './bossAI'
+import type { BossRuntime } from './bossAI'
+import { aiPick, aiPlace } from './ai'
+import { aiLearn, decideAiSpecial } from './aiSpecial'
+import { fireLoadout } from './fireAI'
+import { limitedModeAt, usesSpecials, type LimitedMode } from './limited'
+import { SPECIAL_CARD_LIST, type SpecialCardId } from './specialCards'
 import { rollCasualBot } from './casualBots'
 import { BOTS } from './bots'
 import { leaseBotsById, releaseBotsById } from '../net/bots'
-import { serializeForSpectator } from '../net/sync'
+import { serializeForSpectator, type SpecExtras } from '../net/sync'
 import {
   writeLiveEntry, flipLiveEnded, removeLiveEntry, writeSpectatorCount, fetchBotRecord,
   patchLivePlayerRecord, subscribeLiveIndex, type LivePlayer, type LiveEntry,
 } from '../net/liveIndex'
 import { brainTag, pushHighlight, type ReplayRecord } from '../net/replays'
-import type { Move } from './replay'
+import { recordingRng, replayRng, suitMove, type Move } from './replay'
 
 /**
  * 大廳 LiveBoard「人機 vs 人機 表演賽」(見 docs/LOBBY-AI-SPEC.md §4)。
@@ -32,7 +37,10 @@ import type { Move } from './replay'
  * `lobbyExhibition`;驅動權用「driverConn + driverAt 心跳」鎖住,心跳 stale > 10 秒 → 任何活人可
  * transaction 搶走、從斷點續跑(spectators 只會停頓約 10 秒然後繼續、不會斷掉)。5 分鐘硬上限。
  *
- * v1 限一般房(無特殊牌);moves 只有 pick/place。特殊房之後再加。
+ * 房型(2026-12-15):開場照 ROOM_ODDS 抽一般 / 特殊 / 限定房(限定房 = 開場當下的星期輪值,跨日照開場玩法打完)。
+ * 特殊房兩隻人機各從「全部卡」帶 3 張(同快配人機);火力全開照 fireLoadout 依打法帶 5 張。
+ * 用卡走 decideAiSpecial(跟遊戲畫面同一套);用完把 fx 推給觀眾、等演出播完才出牌。
+ * 人機用卡學到的東西(讓我看看 / 偷窺)只在驅動者記憶體 → 接手時 rebuild 從棋譜重算回來。
  */
 
 // ---- 時間常數 ---------------------------------------------------------------
@@ -47,17 +55,35 @@ const ABANDON_MS = 3 * 60 * 1000         // 驅動者消失 > 3 分且沒人接�
                                          // 改成「有人驅動就一直跑到完、存回放」,只清真的沒人跑的。
 const TICK_MS = 2500                     // 控制迴圈節奏
 const OPEN_REQ_TTL = 8000                // 「開場請求」有效期:8s 內沒 live 才開;過期就算了(有 live 就看、不排隊)
+/** 房型比例(使用者 2026-12-15):一般 30% / 特殊 30% / 限定 40%。 */
+const ROOM_ODDS = { normal: 0.3, special: 0.3 } // 剩下的 = 限定房
+/** 用完特殊卡後等多久才出牌(觀眾看完演出):爆破 / 死神之眼照動畫長度(同遊戲畫面 EXPLODE_FX_MS / DEATH_EYE_FX_MS)+0.4s,其他卡 2.8s。 */
+const FX_WAIT_MS: Partial<Record<SpecialCardId, number>> = { explode: 3400 + 400, deathEye: 3200 + 400 }
+const FX_WAIT_DEFAULT = 2800
+/** 有隨機的卡 → 要錄 rng 進棋譜(回放 / 接手才重現得出來)。 */
+const RANDOM_CARDS: SpecialCardId[] = ['swap', 'refresh', 'explode']
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const rand = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1))
 const clean = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
 // ---- Firebase 節點 ----------------------------------------------------------
-const EX_PATH = 'lobbyExhibition'
+// 2026-12-15 加特殊房 / 限定房 → 搬到子節點 v2:舊版程式只認得根節點 lobbyExhibition 的欄位,
+//   看不到 v2 → 不會去接手(舊程式不懂特殊卡 / 限定牌組,接手會重建錯、整場卡死);
+//   舊版 host 開場的 transaction 看到根節點有東西(v2)又不是 ended → 放棄開場 → 不會兩邊各開一場。
+//   寫入規則 lobbyExhibition 本來就涵蓋子節點 → 不用重新發布規則。
+const EX_ROOT = 'lobbyExhibition'
+const EX_PATH = `${EX_ROOT}/v2`
 const exRef = () => ref(getDb(), EX_PATH)
 const specRef = (code: string) => ref(getDb(), `spectate/${code}/spec`)
 
-interface ExSide { botId: string; name: string; avatarId: string; boss: BossRuntime }
+interface ExSide {
+  botId: string; name: string; avatarId: string; boss: BossRuntime
+  /** 特殊房 / 火力全開帶的卡(一般房、其他限定房沒有)。 */
+  loadout?: SpecialCardId[]
+  /** 回放存的人機打法字串(開場就算好:大腦存進 DB 再讀回來,profile 物件對不上 CAMPAIGN 就查不到關卡)。 */
+  brain?: string
+}
 /** 大家平常只需要知道的那幾格(誰在驅動、心跳、是不是還活著)。棋譜/大腦只有驅動者要,開跑時讀一次。 */
 interface ExMeta { code: string; status: ExState['status']; driverConn: string; driverAt: number }
 interface ExState {
@@ -65,6 +91,8 @@ interface ExState {
   seed: number
   firstPicker: PlayerId
   special: boolean
+  /** 限定房玩法(沒有 = 一般 / 特殊房)。 */
+  mode?: LimitedMode
   p1: ExSide
   p2: ExSide
   moves: Move[]
@@ -95,6 +123,19 @@ let mWatchUnsub: (() => void) | null = null
 let mOpening = false
 
 const serverNow = () => Date.now() + mOffset
+
+/** DEV 測試用:指定下一場的房型(limited = 照今天輪值;也可直接給玩法)。正式版不理它。 */
+type ExForce = 'normal' | 'special' | 'limited' | LimitedMode
+let mForce: ExForce | null = null
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  // F12:__exhibition.force('special') → __exhibition.open() 開一場;__exhibition.close() 收掉現在這場
+  ;(window as unknown as { __exhibition: object }).__exhibition = {
+    force: (k: ExForce | null) => { mForce = k; return k },
+    open: () => openExhibition(), // 直接開(不必是 host;已有一場就不開)
+    close: () => closeExhibition(),
+    peek: async () => ({ root: (await get(ref(getDb(), EX_ROOT))).val(), uid: mUid, active: mActive, host: mIsHost, meta: mState, driving: mDriving, opening: mOpening }),
+  }
+}
 const movesOf = (s: ExState): Move[] => (Array.isArray(s.moves) ? s.moves : Object.values((s.moves ?? {}) as Record<string, Move>))
 
 // ---- 共用的「表演賽摘要」訂閱(2026-10-14)------------------------------------------
@@ -289,6 +330,38 @@ async function tick(): Promise<void> {
   }
 }
 
+/**
+ * 抽這場的房型 + 兩隻人機的大腦 / 帶卡(純函式,測試也用)。
+ *  - 一般 30% / 特殊 30% / 限定 40%(ROOM_ODDS);限定房 = nowMs 當下的星期輪值。
+ *  - 特殊房:兩隻各從全部卡抽 3 張(rollCasualBot,同快配人機)。
+ *  - 火力全開:special 也是 true(引擎才會開放用卡),帶卡照 fireLoadout(打法 2 張固定 + 隨機 3 張)。
+ */
+export function rollExhibitionRoom(
+  rng: () => number,
+  nowMs: number,
+  a: (typeof BOTS)[number],
+  b: (typeof BOTS)[number],
+  force: ExForce | null = null,
+): { special: boolean; mode: LimitedMode | null; p1: ExSide; p2: ExSide } {
+  const r = rng()
+  const kind = force
+    ? force === 'normal' || force === 'special' ? force : 'limited'
+    : r < ROOM_ODDS.normal ? 'normal' : r < ROOM_ODDS.normal + ROOM_ODDS.special ? 'special' : 'limited'
+  const mode = kind === 'limited' ? (force && force !== 'limited' && force !== 'normal' && force !== 'special' ? force : limitedModeAt(nowMs)) : null
+  const fire = usesSpecials(mode)
+  const allCards = SPECIAL_CARD_LIST.map((d) => d.id)
+  const side = (persona: (typeof BOTS)[number]): ExSide => {
+    const bot = rollCasualBot(kind === 'special', allCards, rng, persona, mode)
+    const loadout = fire ? fireLoadout(bot.boss.main, rng, allCards) : bot.aiLoadout
+    return {
+      botId: bot.botId, name: bot.name, avatarId: bot.avatarId, boss: clean(bot.boss),
+      ...(loadout.length ? { loadout } : {}),
+      ...(() => { const t = brainTag(bot.boss, loadout); return t ? { brain: t } : {} })(),
+    }
+  }
+  return { special: kind === 'special' || fire, mode, p1: side(a), p2: side(b) }
+}
+
 async function openExhibition(): Promise<void> {
   if (mOpening || mState || !mUid) return
   mOpening = true
@@ -304,15 +377,15 @@ async function openExhibition(): Promise<void> {
     const b = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
     if (!a || !b) return
     void leaseBotsById(mUid, [a.id, b.id])
-    const bot1 = rollCasualBot(false, [], Math.random, a)
-    const bot2 = rollCasualBot(false, [], Math.random, b)
+    const room = rollExhibitionRoom(Math.random, serverNow(), a, b, import.meta.env.DEV ? mForce : null)
     const code = `spec_ex_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
     const seed = Math.floor(Math.random() * 1e9)
     const firstPicker: PlayerId = Math.random() < 0.5 ? 'p1' : 'p2'
-    const side = (bot: typeof bot1): ExSide => ({ botId: bot.botId, name: bot.name, avatarId: bot.avatarId, boss: clean(bot.boss) })
+    const [bot1, bot2] = [room.p1, room.p2]
     const payload: ExState = {
-      code, seed, firstPicker, special: false,
-      p1: side(bot1), p2: side(bot2),
+      code, seed, firstPicker, special: room.special,
+      ...(room.mode ? { mode: room.mode } : {}),
+      p1: room.p1, p2: room.p2,
       moves: [],
       startedAt: serverTimestamp() as unknown as number,
       driverConn: CONN_ID,
@@ -321,20 +394,24 @@ async function openExhibition(): Promise<void> {
     }
     // 冪等守門(#6):同一時間只允許一場。DB 若已有未結束的表演賽 → 放棄開新的(改去看/接手那場),
     //   免得新分頁剛載入(mState/mLive 還沒收到快照 → noOtherLive 誤判)時開出第二場。
-    const res = await runTransaction(exRef(), (cur: ExState | null) => {
-      if (cur && cur.status !== 'ended') return cur // 已有 live → 不動
-      return payload
+    // 在根節點做 transaction:①v2 已有 live → 不動 ②舊版程式在根節點開的場還活著(驅動 3 分內有心跳)→ 不動
+    //   ③都沒有 → 整個根節點換成 { v2: 新場 }(順便清掉舊版留下的已結束 / 遺棄欄位)。
+    const res = await runTransaction(ref(getDb(), EX_ROOT), (cur: (Partial<ExState> & { v2?: ExState }) | null) => {
+      if (cur?.v2 && cur.v2.status !== 'ended') return cur // 已有 live → 不動
+      const oldLive = !!cur?.status && cur.status !== 'ended' && typeof cur.driverAt === 'number' && serverNow() - cur.driverAt < ABANDON_MS
+      if (oldLive) return cur
+      return { v2: payload }
     })
-    const opened = res.committed && (res.snapshot.val() as ExState | null)?.code === code
+    const opened = res.committed && (res.snapshot.val() as { v2?: ExState } | null)?.v2?.code === code
     if (!opened) {
       if (import.meta.env.DEV) console.log('%c[exhibition] ↩︎ 放棄開場:DB 已有一場進行中(改去看/接手那場)', 'color:#c60')
       void releaseBotsById([a.id, b.id]) // 把剛租的還回去
       return
     }
-    if (import.meta.env.DEV) console.log('%c[exhibition] 開新一場', 'color:#0a0;font-weight:bold', code.slice(-8), a.id, 'vs', b.id)
+    if (import.meta.env.DEV) console.log('%c[exhibition] 開新一場', 'color:#0a0;font-weight:bold', code.slice(-8), a.id, 'vs', b.id, room.mode ?? (room.special ? 'special' : 'normal'), bot1.loadout ?? '', bot2.loadout ?? '')
     // Live 卡(§5):兩邊都當「人機 persona」(uid=botId → 可點頭像看戰績,同 casual 做法;不揭露)。
-    const lp = (bot: typeof bot1): LivePlayer => ({ name: bot.name, avatar: bot.avatarId, uid: bot.botId, wins: 0, games: 0, isBot: true })
-    await writeLiveEntry(code, lp(bot1), lp(bot2))
+    const lp = (bot: ExSide): LivePlayer => ({ name: bot.name, avatar: bot.avatarId, uid: bot.botId, wins: 0, games: 0, isBot: true })
+    await writeLiveEntry(code, lp(bot1), lp(bot2), room.mode ?? undefined, room.special)
     void fetchBotRecord(bot1.botId).then((r) => patchLivePlayerRecord(code, 'p1', r.wins, r.games))
     void fetchBotRecord(bot2.botId).then((r) => patchLivePlayerRecord(code, 'p2', r.wins, r.games))
     // 驅動由下一個 tick 啟動(subscription 會把 mState 更新成 driverConn=我)。
@@ -391,19 +468,73 @@ function settle(g: GameState): GameState {
   return s
 }
 
-/** 用 moves 從 seed 重建到現在(接手續播用)。place 後自動 settle → 停在 pick/ended。 */
-function rebuild(s: ExState): GameState {
-  let g = createGame(s.seed, s.firstPicker)
-  for (const m of movesOf(s)) {
-    if (m.t === 'pick') g = applyPick(g, m.by, m.ids)
-    else if (m.t === 'place') g = settle(applyPlace(g, m.by, m.slot))
-  }
-  return g
+type Brains = Record<PlayerId, BossRuntime>
+
+/**
+ * 套一步特殊卡(棋譜那一步)+ 更新兩隻人機學到的東西。直播驅動和接手重建共用 → 兩邊算出來一定一樣。
+ *  - 用卡的人:aiLearn(讓我看看 → 看過對手手牌;偷窺 → 知道下次補什麼;火力全開 fireLearn)。
+ *  - 對手:被強迫更新 → 牌堆重洗,它偷窺到的下一張作廢(同遊戲畫面:玩家用強迫更新會清掉電腦的 peekDraw)。
+ */
+export function applySpecialMove(g: GameState, brains: Brains, m: Extract<Move, { t: 'special' }>): { g: GameState; brains: Brains } {
+  const next = applySpecial(g, m.by, m.card, {
+    targetId: m.targetId,
+    targetIds: m.targetIds,
+    self: !!m.self,
+    ...(m.rng ? { rng: replayRng(m.rng) } : {}),
+  })
+  if (next === g) return { g, brains }
+  const foe = otherPlayer(m.by)
+  const out: Brains = { ...brains, [m.by]: aiLearn(brains[m.by], m.card, next, m.by) }
+  if (m.card === 'refresh' && out[foe].peekDraw) out[foe] = { ...out[foe], peekDraw: null }
+  return { g: next, brains: out }
 }
 
-/** 推一步:觀戰畫面 + 只上傳「新增的那幾步」棋譜(moves/{i},不再每步重傳整份陣列)。回傳已上傳到第幾步。 */
-async function commitStep(code: string, engine: GameState, moves: Move[], saved: number): Promise<number> {
-  try { await dbSet(specRef(code), serializeForSpectator(engine)) } catch { /* best-effort */ }
+/**
+ * 這回合人機要不要用卡 → 要的話回傳棋譜那一步(有隨機的卡連 rng 一起錄好)+ 花色卡這手要出的牌。
+ * 呼叫端再用 applySpecialMove 套上去。沒帶卡 / 這回合用過 / 不用 / 用了沒效果 → null。
+ */
+export function exhibitionSpecial(
+  engine: GameState,
+  picker: PlayerId,
+  loadout: SpecialCardId[],
+  brain: BossRuntime,
+): { move: Extract<Move, { t: 'special' }>; thenPick: string[] | null } | null {
+  if (!loadout.length || engine.specialUsed[picker]) return null
+  const d = decideAiSpecial(engine, picker, loadout, brain)
+  if (!d) return null
+  const rec = RANDOM_CARDS.includes(d.card) ? recordingRng() : null
+  const live = applySpecial(engine, picker, d.card, { targetId: d.targetId, targetIds: d.targetIds, rng: rec?.rng })
+  if (live === engine) return null // 目標不合法之類 → 當作沒用(不卡住)
+  const move = clean(
+    d.targetIds
+      ? suitMove(picker, d.card, d.targetIds, undefined)
+      : ({ t: 'special', by: picker, card: d.card, targetId: d.targetId, rng: rec?.out } as Move),
+  ) as Extract<Move, { t: 'special' }>
+  return { move, thenPick: d.thenPick ?? null }
+}
+
+/** 這手出什麼:花色卡已經決定好的牌還都在手上就照出(被炸 / 重抽過就重算),不然 aiPick(限定房自動走限定層)。 */
+export function exhibitionPick(engine: GameState, picker: PlayerId, brain: BossRuntime, forced: string[] | null): string[] {
+  const hand = new Set(engine.hands[picker].map((c) => c.id))
+  return forced && forced.every((id) => hand.has(id)) ? forced : aiPick(engine, picker, brain)
+}
+
+/** 用 moves 從 seed 重建到現在(接手續播用)。place 後自動 settle → 停在 pick/ended。特殊卡連同人機記憶一起重算。 */
+export function rebuildExhibition(s: Pick<ExState, 'seed' | 'firstPicker' | 'mode' | 'p1' | 'p2'> & { moves?: Move[] }): { engine: GameState; brains: Brains } {
+  let g = createGame(s.seed, s.firstPicker, 'p2', s.mode ?? null)
+  let brains: Brains = { p1: s.p1.boss, p2: s.p2.boss }
+  for (const m of movesOf(s as ExState)) {
+    if (m.t === 'pick') g = applyPick(g, m.by, m.ids)
+    else if (m.t === 'place') g = settle(applyPlace(g, m.by, m.slot))
+    else if (m.t === 'special') ({ g, brains } = applySpecialMove(g, brains, m))
+  }
+  return { engine: g, brains }
+}
+
+/** 推一步:觀戰畫面 + 只上傳「新增的那幾步」棋譜(moves/{i},不再每步重傳整份陣列)。回傳已上傳到第幾步。
+ *  extras.fx = 最近一次用卡通知(每次都帶,觀眾靠 n 去重;換人接手後沒有 = 不會補播舊的)。 */
+async function commitStep(code: string, engine: GameState, moves: Move[], saved: number, extras?: SpecExtras): Promise<number> {
+  try { await dbSet(specRef(code), serializeForSpectator(engine, extras)) } catch { /* best-effort */ }
   // ⚠️ 不在這裡寫 status:'ended' —— 那會讓驅動者自己的 alive() 立刻變 false、
   //   跳過 finishExhibition(翻 ended + 存回放 + 收節點)。status 只由 finish/close 改。
   const patch: Record<string, unknown> = { driverAt: serverTimestamp() }
@@ -421,10 +552,12 @@ async function driveLoop(gen: number): Promise<void> {
   const code = s0.code
   // 接手續播:原 driver 掉線後它的租借被 onDisconnect 放掉 → 依 id 重占,免得交接空窗被別桌撈走。
   if (mUid) void leaseBotsById(mUid, [s0.p1.botId, s0.p2.botId])
-  const brains: Record<PlayerId, BossRuntime> = { p1: s0.p1.boss, p2: s0.p2.boss }
-  let engine = rebuild(s0)
+  let { engine, brains } = rebuildExhibition(s0)
+  const loadouts: Record<PlayerId, SpecialCardId[]> = { p1: s0.p1.loadout ?? [], p2: s0.p2.loadout ?? [] }
   const moves: Move[] = [...movesOf(s0)]
   let saved = moves.length // 已在 DB 的步數(之後只補傳新的)
+  let extras: SpecExtras = {} // 最近一次用卡通知(fx),之後每次推畫面都帶著
+  let forced: string[] | null = null // 花色卡:換完這手要出的牌已經決定好了
   const alive = () =>
     mDriving && gen === mDriveGen && mActive && !!currentUser() &&
     mState?.driverConn === CONN_ID && mState?.status !== 'ended'
@@ -437,28 +570,41 @@ async function driveLoop(gen: number): Promise<void> {
       await sleep(rand(PICK_MIN, PICK_MAX))
       if (!alive()) return
       const picker = engine.turn
-      const ids = bossPick(engine, picker, brains[picker])
+      // 特殊房 / 火力全開:出牌前先看這回合要不要用卡(跟遊戲畫面同一套 decideAiSpecial)
+      const sp = s0.special ? exhibitionSpecial(engine, picker, loadouts[picker], brains[picker]) : null
+      if (sp) {
+        // 用棋譜那一步重套一次(錄下來的 rng 照吐)→ 跟接手 / 回放算出來保證一樣;順便更新人機記憶
+        ;({ g: engine, brains } = applySpecialMove(engine, brains, sp.move))
+        moves.push(sp.move)
+        forced = sp.thenPick
+        extras = { fx: { by: picker, card: sp.move.card, n: Date.now() } }
+        saved = await commitStep(code, engine, moves, saved, extras)
+        await sleep(FX_WAIT_MS[sp.move.card] ?? FX_WAIT_DEFAULT) // 等觀眾看完演出再出牌
+        if (!alive()) return
+      }
+      const ids = exhibitionPick(engine, picker, brains[picker], forced)
+      forced = null
       engine = applyPick(engine, picker, ids)
       moves.push({ t: 'pick', by: picker, ids })
-      saved = await commitStep(code, engine, moves, saved)
+      saved = await commitStep(code, engine, moves, saved, extras)
     } else if (engine.phase === 'place') {
       await sleep(rand(PLACE_MIN, PLACE_MAX))
       if (!alive()) return
       const picker = engine.pendingPick!.by
       const placer = otherPlayer(picker)
-      const slot = bossPlace(engine, placer, brains[placer])
+      const slot = aiPlace(engine, placer, brains[placer])
       engine = applyPlace(engine, placer, slot)
       moves.push({ t: 'place', by: placer, slot })
-      saved = await commitStep(code, engine, moves, saved)
+      saved = await commitStep(code, engine, moves, saved, extras)
       if (engine.phase === 'showdown') {
         await sleep(SHOWDOWN_MS)
         if (!alive()) return
         engine = resolveShowdown(engine)
-        saved = await commitStep(code, engine, moves, saved)
+        saved = await commitStep(code, engine, moves, saved, extras)
       }
       if (engine.phase === 'draw') {
         engine = applyDraw(engine)
-        saved = await commitStep(code, engine, moves, saved)
+        saved = await commitStep(code, engine, moves, saved, extras)
         await sleep(DRAW_MS)
       }
     } else {
@@ -481,10 +627,11 @@ async function finishExhibition(code: string, engine: GameState, moves: Move[], 
   const rec: Omit<ReplayRecord, 'v' | 'endedAt'> = {
     seed: s.seed,
     firstPicker: s.firstPicker,
-    special: false,
+    special: !!s.special,
+    ...(s.mode ? { mode: s.mode } : {}),
     matchType: 'casual',
-    p1: { name: s.p1.name, avatar: s.p1.avatarId, uid: s.p1.botId, isBot: true, brain: brainTag(s.p1.boss) },
-    p2: { name: s.p2.name, avatar: s.p2.avatarId, uid: s.p2.botId, isBot: true, brain: brainTag(s.p2.boss) },
+    p1: { name: s.p1.name, avatar: s.p1.avatarId, uid: s.p1.botId, isBot: true, brain: s.p1.brain ?? brainTag(s.p1.boss, s.p1.loadout) },
+    p2: { name: s.p2.name, avatar: s.p2.avatarId, uid: s.p2.botId, isBot: true, brain: s.p2.brain ?? brainTag(s.p2.boss, s.p2.loadout) },
     winner: engine.winner!,
     moves,
   }

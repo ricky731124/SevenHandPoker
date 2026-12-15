@@ -369,7 +369,7 @@ if (import.meta.env.DEV) {
     const age = (t?: number) => (typeof t === 'number' ? +((now - t) / 1000).toFixed(1) : null)
     const host = (await g('lobbyHost')) as { by?: string; at?: number } | null
     const active = ((await g('lobbyActive')) ?? {}) as Record<string, { at?: number; uid?: string }>
-    const ex = (await g('lobbyExhibition')) as { code?: string; status?: string; moves?: unknown[]; driverConn?: string; driverAt?: number; p1?: { botId?: string }; p2?: { botId?: string } } | null
+    const ex = (await g('lobbyExhibition/v2')) as { code?: string; status?: string; moves?: unknown[]; driverConn?: string; driverAt?: number; p1?: { botId?: string }; p2?: { botId?: string } } | null
     const lease = ((await g('botLease')) ?? {}) as Record<string, { by?: string; at?: number }>
     const cards = ((await g('cards')) ?? {}) as Record<string, { displayName?: string; name?: string }>
     const nameU = (uid?: string) => (uid ? (cards[uid]?.displayName ?? cards[uid]?.name ?? '(訪客/無名片)') : '?') // 帳號的顯示名

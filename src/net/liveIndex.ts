@@ -44,6 +44,8 @@ export interface LiveEntry {
   spectators: number
   /** 限定房玩法 → 卡片上標「限定房・百鬼夜行」;一般 / 特殊房沒有 */
   mode?: LimitedMode
+  /** 特殊房(2026-12-15)→ 卡片標「特殊房」。限定房(含火力全開)不標這個、只標玩法名;舊卡片沒有 = 不標。 */
+  special?: boolean
 }
 
 const liveRef = (code: string) => ref(getDb(), `liveIndex/${code}`)
@@ -58,6 +60,7 @@ export async function writeLiveEntry(
   p1: LivePlayer,
   p2: LivePlayer,
   mode?: LimitedMode,
+  special?: boolean,
 ): Promise<void> {
   if (!authed()) return // 沒 auth → 必被拒且會卡佇列重送,直接跳過(§洪水修正)
   try {
@@ -69,7 +72,7 @@ export async function writeLiveEntry(
       endedAt: null,
       winner: null,
       spectators: 0,
-      ...(mode ? { mode } : {}),
+      ...(mode ? { mode } : special ? { special: true } : {}), // 限定房只標玩法;特殊房才標 special
     })
   } catch {
     /* best-effort — rules not published yet, or offline */
