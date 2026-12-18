@@ -14,6 +14,9 @@ export interface StickerDef {
   emoji?: string
   /** 售價(鑽石);未指定 → 用預設 STICKER_PRICE。免費貼圖忽略此欄。 */
   price?: number
+  /** 商城上架日(YYYY-MM-DD):之後 14 天卡片掛 NEW 緞帶(state/shopCatalog.ts);newDays 改天數,0 = 不掛 */
+  addedAt?: string
+  newDays?: number
 }
 
 export const STICKERS: StickerDef[] = [

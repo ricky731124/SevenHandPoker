@@ -10,6 +10,8 @@ export type ShopTab = 'sticker' | 'item' | 'home'
 export interface Settings {
   music: boolean
   musicVolume: number
+  /** 主畫面主題有專屬音樂時要不要播(關掉 = 主畫面照放原本的 lobby 曲) */
+  themeMusic: boolean
   sfx: boolean
   sfxVolume: number
   cardBack: string // theme key, e.g. 'blue'
@@ -21,6 +23,7 @@ const SETTINGS_KEY = 'shp.settings'
 const defaultSettings: Settings = {
   music: true, // 2026-12-04 背景音樂上線,預設開
   musicVolume: 0.5,
+  themeMusic: true,
   sfx: true,
   sfxVolume: 0.7,
   cardBack: 'blue',

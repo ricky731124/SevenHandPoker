@@ -1,0 +1,105 @@
+/* 新品標記(NewBadge.tsx) */
+
+/* ---- 商品卡右上角的斜角緞帶 ---- */
+.newrib {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.newrib__band {
+  position: absolute;
+  top: 19px;
+  right: -34px;
+  width: 136px;
+  transform: rotate(45deg);
+  padding: 4px 0 3px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(90, 10, 10, 0.7);
+  background: linear-gradient(180deg, #e04848 0%, #c02626 55%, #9c1a1a 100%);
+  border-top: 2px solid #f6cf62;
+  border-bottom: 2px solid #c9921d;
+  box-shadow: 0 3px 6px rgba(60, 10, 0, 0.4);
+  overflow: hidden;
+}
+/* 一道白光斜斜掃過,每 4 秒一次 */
+.newrib__band::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: -40%;
+  width: 30%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0));
+  transform: skewX(-20deg);
+  animation: newrib-shine 4s ease-in-out infinite;
+}
+@keyframes newrib-shine {
+  0%,
+  62% {
+    left: -40%;
+  }
+  88%,
+  100% {
+    left: 120%;
+  }
+}
+/* 貼圖格子比較小 */
+.newrib--sm {
+  width: 74px;
+  height: 74px;
+}
+.newrib--sm .newrib__band {
+  top: 14px;
+  right: -30px;
+  width: 112px;
+  font-size: 12px;
+  padding: 3px 0 2px;
+}
+
+/* ---- 頁籤左上角的小金牌 ---- */
+.tabnew {
+  position: absolute;
+  top: -9px;
+  left: -7px;
+  padding: 1px 6px 0;
+  border-radius: 6px;
+  transform: rotate(-10deg);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  color: #8e1b1b;
+  background: linear-gradient(180deg, #fde58f 0%, #f2c14e 55%, #d8a21c 100%);
+  border: 1.5px solid #fff6d8;
+  box-shadow: 0 1px 3px rgba(60, 30, 0, 0.45);
+  pointer-events: none;
+  animation: tabnew-bob 2.4s ease-in-out infinite;
+}
+@keyframes tabnew-bob {
+  0%,
+  100% {
+    transform: rotate(-10deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-10deg) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newrib__band::after,
+  .tabnew {
+    animation: none;
+  }
+}

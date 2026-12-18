@@ -18,8 +18,8 @@ import { isOwnerName } from '../../game/lobbyChat'
 import { avatarSrc } from './PlayerAvatar'
 import Diamond from './game/Diamond'
 import { sfx } from '../../audio/sfx'
-import { SHOP_SIG } from '../../state/dots'
 import { useDots } from '../hooks/useDots'
+import { TrialBadge, TrialEndNotice } from './ThemeTrial'
 import './AccountButton.css'
 
 /**
@@ -87,7 +87,6 @@ export default function AccountButton() {
   // 紅點(state/dots.ts):每日任務 = 註冊玩家今天還沒簽到 / 訪客今天還沒看過或又完成新任務;
   // 公告 = 最新一筆沒看過;商城 = 上新了。
   const dots = useDots()
-  const markSeen = usePlatformStore((s) => s.markSeen)
   const markDailySeen = usePlatformStore((s) => s.markDailySeen)
 
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -138,16 +137,16 @@ export default function AccountButton() {
   // 聊天 CTA 觸發：開每日任務 / 賽事回放 / 商城 彈窗（開完清旗標）。
   useEffect(() => { if (wantDaily) { setDailyOpen(true); useAppStore.getState().clearDaily() } }, [wantDaily])
   useEffect(() => { if (wantReplays) { setHighlightsOpen(true); useAppStore.getState().clearReplays() } }, [wantReplays])
-  const [shopTab, setShopTab] = useState<ShopTab>('sticker')
+  // null = 沒指定 → 商城自己落在有紅點的那一頁(都沒有就貼圖頁)
+  const [shopTab, setShopTab] = useState<ShopTab | null>(null)
   useEffect(() => {
     if (!wantShop) return
-    setShopTab(useAppStore.getState().shopTab ?? 'sticker')
+    // shopTab 等商城關掉才清(開發模式 effect 會跑兩次,這裡就清的話第二次讀到 null 會落回貼圖頁)
+    setShopTab(useAppStore.getState().shopTab)
     setShopOpen(true)
-    useAppStore.setState({ shopTab: null })
     useAppStore.getState().clearShop()
   }, [wantShop])
-  // 打開商城(按鈕或聊天 CTA)→ 商城紅點消失
-  useEffect(() => { if (shopOpen && dots.shop) markSeen({ shop: SHOP_SIG }) }, [shopOpen, dots.shop, markSeen])
+  // 商城紅點:分頁籤記,切到那一頁才消(Shop.tsx)
   // 聊天 CTA 開每日任務也算看過
   useEffect(() => { if (dailyOpen) markDailySeen() }, [dailyOpen, markDailySeen])
 
@@ -358,9 +357,13 @@ export default function AccountButton() {
         >
           ?
         </button>
-        <Button size="sm" variant="secondary" icon={<IconShop />} dot={dots.shop} onClick={() => setShopOpen(true)}>
-          商城
-        </Button>
+        {/* 試用中的主畫面:商城正下方掛「試用中・剩 N 天」 */}
+        <span style={{ position: 'relative', display: 'inline-flex' }}>
+          <Button size="sm" variant="secondary" icon={<IconShop />} dot={dots.shop} onClick={() => setShopOpen(true)}>
+            商城
+          </Button>
+          <TrialBadge />
+        </span>
         {registered && (
           <Button
             size="sm"
@@ -402,8 +405,9 @@ export default function AccountButton() {
         )}
       </Modal>
 
-      <Shop open={shopOpen} initialTab={shopTab} onClose={() => { setShopOpen(false); setShopTab('sticker') }} />
+      <Shop open={shopOpen} initialTab={shopTab} onClose={() => { setShopOpen(false); setShopTab(null); useAppStore.setState({ shopTab: null }) }} />
       <DailyTasks open={dailyOpen} onClose={() => setDailyOpen(false)} />
+      <TrialEndNotice />
       <HighlightList open={highlightsOpen} onClose={() => setHighlightsOpen(false)} />
       <FriendScreen />
 

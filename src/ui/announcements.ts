@@ -4,7 +4,18 @@
  * 維護方式:每次上版在最上面加一筆 { date, items },舊的(約保留一個月)手動刪。
  * 最上面那筆的 date 變了 → 公告按鈕亮紅點(看過就消失,2026-12-02)。
  */
-export const ANNOUNCEMENTS: { date: string; items: string[] }[] = [
+/** 一條公告:純文字,或帶一顆〔搶先看〕(previewTheme = 主題 id → 打開那個主題的全螢幕預覽,可以試用 / 購買) */
+export type AnnounceItem = string | { text: string; previewTheme: string; label?: string }
+
+export const ANNOUNCEMENTS: { date: string; items: AnnounceItem[] }[] = [
+  {
+    date: '12 / 18',
+    items: [
+      { text: '新增主畫面「聖誕街頭」！可以先預覽、免費試用 3 天，喜歡再到商城永久擁有', previewTheme: 'xmas', label: '搶先看' },
+      '個人化設定 → 設定可以更換主畫面',
+      '商城新品會掛上 NEW',
+    ],
+  },
   { date: '12 / 15', items: ['新增好友私訊', '聊天室改版', '聊天室開放鑽石貼圖', '商城新增「道具」頁，可以買好友名額（最多 25 人）', '手機通知新增勿擾時段', '玩家資訊卡新增對戰紀錄', '戰績頁改版，新增限定房戰績、你的宿敵'] },
   { date: '12 / 9', items: ['新增好友系統，可以加好友、用好友代碼搜尋、直接邀請好友對戰', '新增手機通知：好友邀你對戰、好友上線都會通知（要先開通知）'] },
   { date: '12 / 5', items: ['新增背景音樂，主畫面、主線、對決白天跟晚上'] },

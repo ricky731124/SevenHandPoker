@@ -1,0 +1,91 @@
+/* 主題全螢幕預覽(ThemePreview.tsx)。版面同開場頁(Splash.css):背景圖 / 特效層 / 按鈕層。 */
+.tprev {
+  position: absolute;
+  inset: 0;
+  z-index: 2700;
+  overflow: hidden;
+  background: #120c18;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tprev__bg,
+.tprev__ui {
+  position: absolute;
+  inset: 0;
+}
+.tprev__shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30%;
+  background: linear-gradient(to top, rgba(20, 4, 8, 0.55), rgba(20, 4, 8, 0));
+}
+/* 按鈕層本身不吃點擊(牌要點得到),只有裡面的按鈕吃 */
+.tprev__ui {
+  pointer-events: none;
+}
+.tprev__ui > * {
+  pointer-events: auto;
+}
+.tprev__back.backbtn {
+  position: absolute;
+  top: max(12px, var(--sa-t, 0px));
+  left: max(12px, calc(var(--sa-l, 0px) * 0.8));
+  width: 42px;
+  height: 42px;
+}
+.tprev__tag {
+  position: absolute;
+  top: max(16px, calc(var(--sa-t, 0px) + 4px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(20, 10, 6, 0.62);
+  border: 1.5px solid rgba(255, 226, 160, 0.55);
+  color: #fff3d6;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tprev__bar {
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, var(--sa-b, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  white-space: nowrap;
+}
+/* 正在用的主題:不能按的「使用中」 */
+.tprev__inuse {
+  padding: 9px 22px;
+  border-radius: 12px;
+  background: #d8a21c;
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 17px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+/* 試用中的主題:「試用中・剩 N 天」(不能按) */
+.tprev__trial {
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: rgba(20, 10, 6, 0.66);
+  border: 1.5px solid #f2c14e;
+  color: #ffe9b0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+/* 預覽上面跳的確認 / 結果彈窗 */
+.tprev__scrim {
+  z-index: 2800;
+}

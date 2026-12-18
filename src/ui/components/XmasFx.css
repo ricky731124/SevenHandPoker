@@ -1,0 +1,96 @@
+/* 聖誕街頭特效(XmasFx.tsx)。外層沿用 HeroFx.css 的 .sfx(位置、--ah、減少動態效果時整層不顯示)、
+   .sfx-bub(冒符號)、.sfx-deck / .sfx-mote / .sfx-deckbox / .sfx-draw(抽牌)、.sfx-logo(掃光)。 */
+
+/* HO HO 字卡比一般符號寬 */
+.sfx-bub--wide {
+  width: calc(var(--ah) * 0.2);
+  height: calc(var(--ah) * 0.1);
+}
+
+/* ---- 飄雪 ---- */
+.xfx-snow {
+  position: absolute;
+  top: calc(var(--ah) * -0.03);
+  width: calc(var(--ah) * 0.009);
+  height: calc(var(--ah) * 0.009);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--ah) * 0.004) rgba(255, 255, 255, 0.8);
+  opacity: 0;
+  animation: xfx-fall linear infinite;
+}
+.xfx-snow.is-big {
+  width: calc(var(--ah) * 0.016);
+  height: calc(var(--ah) * 0.016);
+  filter: blur(calc(var(--ah) * 0.0016));
+}
+@keyframes xfx-fall {
+  0% { transform: translate(0, 0); opacity: 0; }
+  8% { opacity: 0.9; }
+  30% { transform: translate(calc(var(--ah) * var(--dx)), calc(var(--ah) * 0.32)); }
+  60% { transform: translate(calc(var(--ah) * var(--dx) * -0.6), calc(var(--ah) * 0.64)); }
+  92% { opacity: 0.85; }
+  100% { transform: translate(calc(var(--ah) * var(--dx) * 0.4), calc(var(--ah) * 1.06)); opacity: 0; }
+}
+
+/* ---- 彩燈:一顆顆亮暗(位置在燈泡上,中心對齊) ---- */
+.xfx-bulb {
+  position: absolute;
+  width: calc(var(--ah) * 0.04);
+  height: calc(var(--ah) * 0.04);
+  margin: calc(var(--ah) * -0.02) 0 0 calc(var(--ah) * -0.02);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 252, 230, 0.95), rgba(255, 226, 150, 0.45) 45%, rgba(255, 220, 140, 0) 100%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: xfx-twinkle 2.6s ease-in-out infinite;
+}
+@keyframes xfx-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  45% { opacity: 0.95; transform: scale(1); }
+  60% { opacity: 0.7; }
+}
+
+/* ---- 路燈:暖光慢慢呼吸 ---- */
+.xfx-lamp {
+  position: absolute;
+  width: calc(var(--ah) * 0.2);
+  height: calc(var(--ah) * 0.2);
+  margin: calc(var(--ah) * -0.1) 0 0 calc(var(--ah) * -0.1);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 220, 140, 0.55), rgba(255, 196, 100, 0.18) 55%, rgba(255, 196, 100, 0) 100%);
+  mix-blend-mode: screen;
+  animation: xfx-breathe 5s ease-in-out infinite;
+}
+@keyframes xfx-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+/* ---- 鹿的紅鼻子 ---- */
+.xfx-nose {
+  position: absolute;
+  width: calc(var(--ah) * 0.09);
+  height: calc(var(--ah) * 0.09);
+  margin: calc(var(--ah) * -0.045) 0 0 calc(var(--ah) * -0.045);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 120, 110, 0.95), rgba(255, 50, 40, 0.45) 40%, rgba(255, 40, 30, 0) 100%);
+  mix-blend-mode: screen;
+  animation: xfx-nose 1.8s ease-in-out infinite;
+}
+@keyframes xfx-nose {
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* ---- Logo 後面扇形牌的金光 ---- */
+.xfx-glow {
+  position: absolute;
+  width: calc(var(--ah) * 0.5);
+  height: calc(var(--ah) * 0.26);
+  margin: calc(var(--ah) * -0.13) 0 0 calc(var(--ah) * -0.25);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 214, 120, 0.5), rgba(255, 190, 80, 0.15) 55%, rgba(255, 190, 80, 0) 100%);
+  mix-blend-mode: screen;
+  animation: xfx-breathe 3.6s ease-in-out infinite;
+}

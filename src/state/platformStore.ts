@@ -36,7 +36,12 @@ import {
   writeMatchRecord as persistMatchRecord,
   claimAchievementRewards,
   buySticker as persistBuySticker,
+  buyTheme as persistBuyTheme,
+  setTheme as persistSetTheme,
+  startThemeTrial as persistStartThemeTrial,
 } from '../platform/profile'
+import { canStartTrial, canUseTheme, TRIAL_MS } from './themeTrial'
+import { getTheme, THEMES } from '../ui/theme/themes'
 import { recordH2h } from '../net/h2h'
 import { limStatKey } from '../game/limited'
 import {
@@ -303,6 +308,12 @@ interface PlatformStore {
   reportAchEvents: (keys: string[]) => Promise<void>
   /** Buy a sticker with 鑽石 (checks funds + ownership). */
   buySticker: (id: string) => Promise<{ ok: boolean; error?: string }>
+  /** 商城買主畫面主題(檢查錢 / 是否已擁有)。 */
+  buyTheme: (id: string) => Promise<{ ok: boolean; error?: string }>
+  /** 換主畫面主題(畫面馬上換,再寫回帳號)。只能換預設或買過的。 */
+  equipTheme: (id: string) => Promise<void>
+  /** 開始免費試用主題 3 天(每個主題一次),直接換上。回傳有沒有開始。 */
+  startThemeTrial: (id: string) => Promise<boolean>
   /** Save (or clear) the in-progress BO series for cross-session resume. */
   saveActiveSeries: (series: ActiveSeries | null) => Promise<void>
   /** Mark the tutorial as entered (unlocks 第1關). Ensures an account first. */
@@ -888,6 +899,50 @@ export const usePlatformStore = create<PlatformStore>((set, get) => ({
     if ((p?.diamonds ?? 0) < price) return { ok: false, error: '鑽石不足' }
     await persistBuySticker(uid, id, price)
     return { ok: true }
+  },
+
+  buyTheme: async (id) => {
+    if (!isFirebaseConfigured()) return { ok: false, error: '離線中無法購買' }
+    let uid = get().uid
+    if (!uid) {
+      await get().ensureAccount()
+      uid = get().uid
+    }
+    if (!uid) return { ok: false, error: '需要帳號' }
+    const theme = THEMES[id]
+    if (!theme || theme.price <= 0) return { ok: false, error: '找不到主題' }
+    const p = get().profile
+    if (p?.unlocked.themes?.[id]) return { ok: false, error: '已擁有' }
+    if ((p?.diamonds ?? 0) < theme.price) return { ok: false, error: '鑽石不足' }
+    await persistBuyTheme(uid, id, theme.price)
+    return { ok: true }
+  },
+
+  startThemeTrial: async (id) => {
+    if (!isFirebaseConfigured()) return false
+    let uid = get().uid
+    if (!uid) {
+      await get().ensureAccount()
+      uid = get().uid
+    }
+    const prof = get().profile
+    if (!uid || !prof || !canStartTrial(prof, id)) return false
+    const until = Date.now() + TRIAL_MS
+    // 樂觀更新:畫面馬上換;寫回帳號不等(離線時 RTDB 會等連上才送,不卡畫面)
+    set({ profile: { ...prof, themeTrials: { ...(prof.themeTrials ?? {}), [id]: until }, equipped: { ...prof.equipped, theme: id } } })
+    void persistStartThemeTrial(uid, id, until).catch(() => {})
+    return true
+  },
+
+  equipTheme: async (id) => {
+    const prof = get().profile
+    const t = getTheme(id)
+    if (t.price > 0 && !(prof && canUseTheme(prof, t.id))) return
+    // 樂觀更新:themeStore 跟著 profile 走,畫面立刻換
+    if (prof) set({ profile: { ...prof, equipped: { ...prof.equipped, theme: t.id } } })
+    if (!isFirebaseConfigured()) return
+    const uid = get().uid
+    if (uid) await persistSetTheme(uid, t.id)
   },
 }))
 

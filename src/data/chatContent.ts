@@ -23,9 +23,11 @@
  *   guest/registered · showsAchv/silverAchv/goldAchv(有展示成就/銀以上/金) · hasLoadout(有設預設特殊牌)
  *   hasBoss(算得出他在打哪關) · hasLive(現在有直播可看) · morning/night(早上5~11/深夜0~5)
  *   streak>=N · bestStreak>=N · wins>=N · games>=N · winRate>=N · beforeStage:1-3 / afterStage:1-2
+ *   newTheme:xmas(這個主畫面主題還在商城 NEW 期間 = 上架 14 天內，過了這句自動不出現)
  *
  * ■ cta 可用按鈕：register, google, quickmatch(隨機房)/quickmatch-normal/quickmatch-special,
- *   campaign, tutorial, personalize, loadout, achvShow, leaderboard, replays, daily, shop, spectate
+ *   campaign, tutorial, personalize, loadout, achvShow, leaderboard, replays, daily, shop, spectate,
+ *   themes(商城「主畫面」頁)
  *
  * ■ 想加內容：找到對應的陣列，多塞一行 { t:'…' } 即可。要新關鍵字類別→在 keywords 加一條
  *   {any/all, intent} 再到 kwPools 開同名池。要新劇場→在 threads 加形狀、在 beatPools 開池。
@@ -215,6 +217,12 @@ const CHAT: ChatContent = {
     { t: '對戰記錄只留最新的8筆好少唷', cta: 'replays' },
     { t: '商城偶爾會有限定貼圖，手滑一下也還好', cta: 'shop' },
     { t: '大家喜歡商城的什麼貼圖呀', cta: 'shop' },
+    // 新主畫面「聖誕街頭」宣傳(上架 14 天內才出現，過了自動停)
+    { t: '商城出了聖誕主畫面，整條街都在下雪欸', guard: 'newTheme:xmas', cta: 'themes', ctaChance: 0.8, w: 2 },
+    { t: '新主畫面北極熊坐雪橇在灑牌，笑死', guard: 'newTheme:xmas', cta: 'themes', ctaChance: 0.8, w: 2 },
+    { t: '聖誕街頭可以免費試用三天，不試白不試', guard: 'newTheme:xmas', cta: 'themes', ctaChance: 0.9, w: 2 },
+    { t: '我換聖誕主畫面了，波斯貓那個眼神太好笑', guard: 'newTheme:xmas', cta: 'themes', ctaChance: 0.7, w: 2 },
+    { t: '聖誕主畫面那隻橘貓手上的牌可以點欸', guard: 'newTheme:xmas', cta: 'themes', ctaChance: 0.7, w: 2 },
     { t: '特殊房比較刺激，敢來就來', cta: 'quickmatch-special' },
     { t: '「{anyCard}」這張其實很萬用，帶著不吃虧' },
     { t: '別小看鬼牌，關鍵時刻補洞超好用' },

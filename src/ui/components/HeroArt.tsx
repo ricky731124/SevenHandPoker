@@ -1,15 +1,18 @@
 import { useState, useSyncExternalStore } from 'react'
 import { getCanvas, subscribeCanvas } from '../../platform/canvas'
-import { artUrl, currentTheme, heroMode } from '../theme/themes'
+import { artUrl, heroMode, type Theme } from '../theme/themes'
+import { useTheme } from '../../state/themeStore'
 import './HeroArt.css'
 
 /**
  * 滿版主圖(標題畫在圖上):大廳和開場頁共用,圖從目前主題讀(ui/theme/themes.ts)。
  * 畫面比任何手機全螢幕都寬時(手機網頁版橫拿)改用主題的寬版圖;主題沒有寬版圖就原圖置中、兩側模糊補。
+ * preview = 主題預覽(ThemePreview)指定要畫哪個主題;沒給就用目前的主題。
  */
-export default function HeroArt({ onLoad }: { onLoad?: () => void }) {
+export default function HeroArt({ onLoad, preview }: { onLoad?: () => void; preview?: Theme }) {
   const [ok, setOk] = useState(true)
-  const theme = currentTheme()
+  const current = useTheme()
+  const theme = preview ?? current
   const c = useSyncExternalStore(subscribeCanvas, getCanvas)
   const mode = heroMode(c.w, c.h, theme)
   const art = mode === 'wide' && theme.wide ? theme.wide : theme.art

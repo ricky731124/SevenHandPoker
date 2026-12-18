@@ -360,6 +360,27 @@
   font-size: 15px;
   line-height: 1.5;
 }
+/* 公告裡的〔搶先看 ›〕(打開主題預覽) */
+.announce__peek {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 10px 1px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--wood-edge, #6d3f1c);
+  background: linear-gradient(180deg, #fde58f, #f2c14e);
+  color: #6a2a10;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.5;
+  vertical-align: 1px;
+  cursor: pointer;
+  box-shadow: 0 1px 0 var(--wood-edge, #6d3f1c);
+}
+.announce__peek:active {
+  transform: translateY(1px);
+}
 .announce__thanks {
   margin: 0;
   padding: 4px 14px 14px;

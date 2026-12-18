@@ -1,6 +1,7 @@
 import { todayStr, type Profile } from '../platform/profile'
 import { ACHIEVEMENTS, earnedTier, metricValues, pendingClaims } from '../game/achievements'
-import { ALL_PAID_STICKER_IDS } from '../game/stickers'
+import { seenTabSig, SHOP_TAB_SIGS, SHOP_TABS } from './shopCatalog'
+import type { ShopTab } from './appStore'
 import { ALL_SUB_STAGE_IDS } from '../game/campaign'
 import { achStatsOf } from './achStats'
 import { LATEST_ANNOUNCE } from '../ui/announcements'
@@ -19,12 +20,12 @@ export const CAMPAIGN_RELEASED = ALL_SUB_STAGE_IDS.length
 
 export const DAILY_KEYS = ['signin', 'match', 'pvpWin1', 'pvpWin2'] as const
 
-/** 商城商品簽名:付費貼圖清單變了(上新)→ 簽名變 → 商城亮紅點。 */
-export const SHOP_SIG = (() => {
-  let h = 5381
-  for (const ch of ALL_PAID_STICKER_IDS.join(',')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0
-  return `${ALL_PAID_STICKER_IDS.length}-${h.toString(36)}`
-})()
+/** 商城紅點分頁籤記(12/18):每個頁籤一個商品簽名,上新 → 那頁的簽名變 → 那頁 + 商城按鈕亮紅點,切到那頁才消。 */
+function shopTabDots(p: Profile): Record<ShopTab, boolean> {
+  const out = {} as Record<ShopTab, boolean>
+  for (const t of SHOP_TABS) out[t] = seenTabSig(p.seen, t) !== SHOP_TAB_SIGS[t]
+  return out
+}
 
 function tiersOf(p: Profile): Record<string, number> {
   const m = metricValues(achStatsOf(p))
@@ -50,11 +51,14 @@ export interface Dots {
   personalize: boolean
   daily: boolean
   announce: boolean
+  /** 商城按鈕(任何一頁有紅點) */
   shop: boolean
+  /** 商城各頁籤 */
+  shopTabs: Record<ShopTab, boolean>
   campaign: boolean
 }
 
-const NONE: Dots = { achNew: [], ach: false, cards: [], avatars: [], personalize: false, daily: false, announce: false, shop: false, campaign: false }
+const NONE: Dots = { achNew: [], ach: false, cards: [], avatars: [], personalize: false, daily: false, announce: false, shop: false, shopTabs: { sticker: false, item: false, home: false }, campaign: false }
 
 /** 主線紅點:有新開放的小關,而且上次看地圖時開放的最後一關已經過了(線性解鎖 → 前面全過)。 */
 export function campaignDot(p: Profile, released = CAMPAIGN_RELEASED, ids = ALL_SUB_STAGE_IDS): boolean {
@@ -77,6 +81,7 @@ export function computeDots(p: Profile | null, today = todayStr()): Dots {
     const [d, n] = p.seen.daily.split(':')
     daily = d !== today || dailyDoneCount(p, today) > Number(n || 0)
   }
+  const shopTabs = shopTabDots(p)
   return {
     achNew,
     ach,
@@ -85,7 +90,8 @@ export function computeDots(p: Profile | null, today = todayStr()): Dots {
     personalize: ach || cards.length > 0 || avatars.length > 0,
     daily,
     announce: !!LATEST_ANNOUNCE && p.seen.announce !== LATEST_ANNOUNCE,
-    shop: p.seen.shop !== SHOP_SIG,
+    shop: SHOP_TABS.some((t) => shopTabs[t]),
+    shopTabs,
     campaign: campaignDot(p),
   }
 }
@@ -101,7 +107,8 @@ export function seenInitPatch(p: Profile): Record<string, unknown> {
     avatars: { ...p.unlocked.avatars },
     ach,
     announce: LATEST_ANNOUNCE,
-    shop: SHOP_SIG,
+    shop: SHOP_TAB_SIGS.sticker,
+    shopTabs: { ...SHOP_TAB_SIGS },
     campaign: CAMPAIGN_RELEASED,
   }
 }

@@ -281,6 +281,7 @@ export interface LobbyMsg {
 export type LobbyCtaAction =
   | 'register' | 'google' | 'quickmatch' | 'campaign' | 'tutorial'
   | 'personalize' | 'loadout' | 'achvShow' | 'leaderboard' | 'replays' | 'daily' | 'shop' | 'spectate'
+  | 'themes' // 商城「主畫面」頁(新主畫面上架期間的聊天)
 
 /** 寫一則聊天訊息（人機或真人）。需 auth。best-effort。 */
 export async function writeChatMessage(msg: Omit<LobbyMsg, 'id' | 'ts'>): Promise<void> {

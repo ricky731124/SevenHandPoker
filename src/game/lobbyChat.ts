@@ -5,6 +5,8 @@ import { getAchievement, TIER_NAME_ZH } from './achievements'
 import { STICKERS } from './stickers'
 import CONTENT, { type Line, type LobbyCtaSpec, type ReactRule, type ThreadShape } from '../data/chatContent'
 import type { LobbyMsg } from '../net/lobby'
+import { THEMES } from '../ui/theme/themes'
+import { isNewProduct, NEW_DAYS } from '../state/shopCatalog'
 
 /**
  * 大廳聊天「產句引擎 v2」(見 docs/LOBBY-AI-SPEC.md §13)。純邏輯、無 React/Firebase。
@@ -290,6 +292,7 @@ function evalTerm(term: string, F: Facts): boolean {
   let res: boolean
   if (t.startsWith('beforeStage:')) res = F.clearedOrder < subStageOrder('s' + t.slice('beforeStage:'.length))
   else if (t.startsWith('afterStage:')) res = F.clearedOrder >= subStageOrder('s' + t.slice('afterStage:'.length))
+  else if (t.startsWith('newTheme:')) res = themeIsNew(t.slice('newTheme:'.length))
   else if (/[<>=]/.test(t)) {
     const m = t.match(/^([a-zA-Z]+)\s*(>=|<=|==|>|<)\s*(\d+)$/)
     if (!m) res = false
@@ -307,6 +310,14 @@ function evalTerm(term: string, F: Facts): boolean {
     } as Record<string, boolean>)[t] ?? false
   }
   return neg ? !res : res
+}
+/** newTheme:xmas → 這個主畫面主題還在商城 NEW 期間(上架 14 天內,state/shopCatalog.ts) */
+function themeIsNew(id: string, now = new Date()): boolean {
+  const t = THEMES[id]
+  if (!t) return false
+  const p = (n: number) => String(n).padStart(2, '0')
+  const today = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+  return isNewProduct(t.addedAt, today, t.newDays ?? NEW_DAYS)
 }
 function evalGuard(guard: string | undefined, F: Facts): boolean {
   if (!guard) return true
@@ -364,6 +375,7 @@ const CTA_LABEL: Record<string, string> = {
   register: '遊戲帳號註冊', google: 'Google 登入', quickmatch: '快速配對', campaign: '前往主線',
   tutorial: '新手教學', personalize: '個人化設定', loadout: '設定預設特殊牌', achvShow: '展示成就',
   leaderboard: '排行榜', replays: '賽事回放', daily: '每日任務', shop: '前往商城', spectate: '去看戰況',
+  themes: '看新主畫面',
 }
 type CtaOut = NonNullable<LobbyMsg['cta']>[number]
 /** 把 line 的 cta 規格 → LobbyMsg cta 陣列（依 ctaChance 決定要不要掛；不掛回 undefined）。 */
@@ -689,6 +701,12 @@ export function lintChatContent(C: typeof CONTENT = CONTENT): LintResult {
       if (stage) {
         if (subStageOrder('s' + stage[2]) < 0) errors.push(`${where}：條件「${t}」的關卡 ${stage[2]} 不存在`)
         else if (!speaker) errors.push(`${where}：這裡沒有發言者，條件「${t}」永遠不成立`)
+        continue
+      }
+      if (t.startsWith('newTheme:')) {
+        const id = t.slice('newTheme:'.length)
+        if (!THEMES[id]) errors.push(`${where}：條件「${t}」的主題「${id}」不存在`)
+        else if (!THEMES[id].addedAt) errors.push(`${where}：條件「${t}」的主題沒有上架日(addedAt),永遠不成立`)
         continue
       }
       if (/[<>=]/.test(t)) {

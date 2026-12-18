@@ -4,12 +4,19 @@ import Modal from './Modal'
 import Button from './Button'
 import Diamond from './game/Diamond'
 import ShopItems from './ShopItems'
+import { ThemeShop } from './ThemeShop'
 import { usePlatformStore } from '../../state/platformStore'
 import type { ShopTab } from '../../state/appStore'
 import { STICKERS, stickerPrice, stickerSrc, type StickerDef } from '../../game/stickers'
 import { sfx } from '../../audio/sfx'
+import { useDots } from '../hooks/useDots'
+import { computeDots } from '../../state/dots'
+import { isNewProduct, NEW_DAYS, seenTabPatch, SHOP_TABS, tabHasNew } from '../../state/shopCatalog'
+import { todayStr } from '../../platform/profile'
+import { NewRibbon, TabNew } from './NewBadge'
 import '../screens/Panel.css'
 import '../screens/Personalize.css'
+import '../screens/AchievementsTab.css' // 頁籤紅點 .pz__tab-dot
 
 /**
  * 商城 (shop) — a tabbed panel like 個人化設置 (fixed size, opened from the top-right,
@@ -21,13 +28,26 @@ const PAID = STICKERS.filter((s) => !s.free)
 
 type BuyResult = { ok: boolean; name: string; id: string; error?: string }
 
-export default function Shop({ open, onClose, initialTab = 'sticker' }: { open: boolean; onClose: () => void; initialTab?: ShopTab }) {
+const TAB_LABEL: Record<ShopTab, string> = { sticker: '貼圖', item: '道具', home: '主畫面' }
+
+export default function Shop({ open, onClose, initialTab = null }: { open: boolean; onClose: () => void; initialTab?: ShopTab | null }) {
   const diamonds = usePlatformStore((s) => s.profile?.diamonds) ?? 0
   const owned = usePlatformStore((s) => s.profile?.unlocked.emojis) ?? {}
   const buySticker = usePlatformStore((s) => s.buySticker)
-  const [tab, setTab] = useState<ShopTab>(initialTab)
-  // 從「好友已滿」的〔去購買〕開進來 → 直接落在道具頁
-  useEffect(() => { if (open) setTab(initialTab) }, [open, initialTab])
+  const markSeen = usePlatformStore((s) => s.markSeen)
+  const dots = useDots()
+  const today = todayStr()
+  const [tab, setTab] = useState<ShopTab>(initialTab ?? 'sticker')
+  // 有指定頁(例:「好友已滿」的〔去購買〕→ 道具頁)就去那頁;沒指定 → 落在有紅點的那一頁(都沒有 → 貼圖)
+  useEffect(() => {
+    if (!open) return
+    const d = computeDots(usePlatformStore.getState().profile)
+    setTab(initialTab ?? SHOP_TABS.find((t) => d.shopTabs[t]) ?? 'sticker')
+  }, [open, initialTab])
+  // 切到(或落在)有紅點的頁 → 那頁的紅點消掉;全部頁都看過,主畫面的商城紅點才消
+  useEffect(() => {
+    if (open && dots.shopTabs[tab]) markSeen(seenTabPatch(tab))
+  }, [open, tab, dots.shopTabs, markSeen])
   const [info, setInfo] = useState(false)
   const [confirm, setConfirm] = useState<StickerDef | null>(null)
   const [busy, setBusy] = useState(false)
@@ -57,9 +77,13 @@ export default function Shop({ open, onClose, initialTab = 'sticker' }: { open: 
             </svg>
           </button>
           <div className="pz__tabs">
-            <button className={`pz__tab${tab === 'sticker' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('sticker') }}>貼圖</button>
-            <button className={`pz__tab${tab === 'item' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('item') }}>道具</button>
-            <button className={`pz__tab${tab === 'home' ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab('home') }}>主畫面</button>
+            {SHOP_TABS.map((t) => (
+              <button key={t} data-tab={t} className={`pz__tab${tab === t ? ' pz__tab--on' : ''}`} onClick={() => { sfx.click(); setTab(t) }}>
+                {TAB_LABEL[t]}
+                {tabHasNew(t, today) && <TabNew />}
+                {dots.shopTabs[t] && tab !== t && <span className="pz__tab-dot" aria-label="有新的內容" />}
+              </button>
+            ))}
           </div>
           <span style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 8, fontFamily: 'var(--font-display)', fontWeight: 800, color: 'var(--wood-text)', fontSize: 24 }}>
             <Diamond size={28} />
@@ -81,8 +105,9 @@ export default function Shop({ open, onClose, initialTab = 'sticker' }: { open: 
                     type="button"
                     onClick={() => { if (!have) { sfx.click(); setConfirm(s) } }}
                     disabled={have}
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14, border: '2px solid var(--wood-600,#8a6a3e)', background: 'var(--parch-100,#fbf1d9)', cursor: have ? 'default' : 'pointer', opacity: have ? 0.7 : 1 }}
+                    style={{ position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14, border: '2px solid var(--wood-600,#8a6a3e)', background: 'var(--parch-100,#fbf1d9)', cursor: have ? 'default' : 'pointer', opacity: have ? 0.7 : 1 }}
                   >
+                    {isNewProduct(s.addedAt, today, s.newDays ?? NEW_DAYS) && <NewRibbon small />}
                     <img src={stickerSrc(s.id)} alt={s.name} style={{ width: 118, height: 118, objectFit: 'contain' }} />
                     <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 15, color: 'var(--wood-800,#4a3418)' }}>{s.name}</span>
                     {have ? (
@@ -99,9 +124,7 @@ export default function Shop({ open, onClose, initialTab = 'sticker' }: { open: 
           ) : tab === 'item' ? (
             <ShopItems />
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 220, color: 'var(--parch-text)', opacity: 0.55, fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 18 }}>
-              敬請期待
-            </div>
+            <ThemeShop />
           )}
         </div>
       </motion.div>

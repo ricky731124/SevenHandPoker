@@ -40,6 +40,9 @@ const TRACKS = {
   boss: { src: 'boss.mp3', bpm: 94, region: [4, 85], len: [40, 65] }, // Funk / The_Mountain(1:26~1:36 breakdown 避開)
   'duel-night': { src: 'duel-a.mp3', bpm: 81, region: [5, 160], len: [45, 70] }, // Lofi Jazz Swing Cocktail Bar / alex-morgan
   'duel-day': { src: 'duel-b.mp3', bpm: 135, region: [17, 72], len: [36, 54] }, // Upbeat Children / The_Mountain(跳過前奏與尾奏)
+  // 聖誕街頭主題的大廳曲(只換大廳);0~11 秒是小聲前奏、93 秒後沒淡出直接收 → 都避開
+  // 試過整 16/24/32 小節,接縫頻譜差和前後 8 秒和弦相似度都比自動找到的 19 小節差
+  'lobby-xmas': { src: 'lobby-xmas.mp3', bpm: 113, region: [11, 93], len: [40, 70] },
 }
 
 const only = process.argv.slice(2)

@@ -15,6 +15,7 @@ import { SPECIAL_CARD_LIST, LOADOUT_SIZE, type SpecialCardDef } from '../../game
 import { STICKERS, stickerSrc, ownsSticker } from '../../game/stickers'
 import { sfx } from '../../audio/sfx'
 import { PushSettingsRow } from '../components/PushSettings'
+import { ThemeSettingRow } from '../components/ThemeShop'
 import './Panel.css'
 import './Personalize.css'
 
@@ -406,6 +407,7 @@ function SettingsTab() {
     <>
       <AccountSettingsRows />
       <PushSettingsRow />
+      <ThemeSettingRow rowStyle={row} chip={chip} />
       <div style={row}>
         <label style={{ fontSize: 16, color: 'var(--wood-800,#4a3418)', fontFamily: 'var(--font-display)' }}>音樂</label>
         <div style={{ display: 'flex', gap: 8 }}>

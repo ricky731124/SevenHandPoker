@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { campaignDot, computeDots, seenInitPatch, seenAchPatch, SHOP_SIG, CAMPAIGN_RELEASED } from './dots'
+import { campaignDot, computeDots, seenInitPatch, seenAchPatch, CAMPAIGN_RELEASED } from './dots'
+import { isNewProduct, seenTabPatch, SHOP_TAB_SIGS, sigOf, tabHasNew } from './shopCatalog'
+import { ALL_PAID_STICKER_IDS } from '../game/stickers'
 import { LATEST_ANNOUNCE } from '../ui/announcements'
 import type { Profile } from '../platform/profile'
 
@@ -16,7 +18,7 @@ function mk(over: Partial<Profile> = {}): Profile {
     tutorialSeen: true,
     diamonds: 0,
     daily: { date: '' },
-    seen: { init: true, cards: { swap: true }, avatars: {}, ach: {}, announce: LATEST_ANNOUNCE, shop: SHOP_SIG, daily: '', campaign: CAMPAIGN_RELEASED },
+    seen: { init: true, cards: { swap: true }, avatars: {}, ach: {}, announce: LATEST_ANNOUNCE, shop: SHOP_TAB_SIGS.sticker, shopTabs: { ...SHOP_TAB_SIGS }, daily: '', campaign: CAMPAIGN_RELEASED },
     unlocked: { specialCards: { swap: true }, avatars: {}, achievements: {}, emojis: {} },
     equipped: { avatar: 'cat', achievements: [], specialCards: ['swap'] },
     stats: {},
@@ -90,7 +92,72 @@ describe('紅點 computeDots', () => {
   })
 
   it('公告 / 商城:沒看過最新的 → 亮', () => {
-    const d = computeDots(mk({ seen: { ...mk().seen, announce: '1 / 1', shop: 'old' } }), TODAY)
-    expect(d.announce && d.shop).toBe(true)
+    const d = computeDots(mk({ seen: { ...mk().seen, announce: '1 / 1', shopTabs: { ...SHOP_TAB_SIGS, sticker: 'old' } } }), TODAY)
+    expect(d.announce && d.shop && d.shopTabs.sticker).toBe(true)
+    expect(d.shopTabs.home || d.shopTabs.item).toBe(false)
+  })
+})
+
+describe('商城紅點分頁籤 + NEW', () => {
+  const mk2 = (seen: Partial<Profile['seen']>) => mk({ seen: { ...mk().seen, ...seen } })
+
+  it('貼圖頁簽名 = 以前整個商城的簽名(只有貼圖)', () => {
+    expect(SHOP_TAB_SIGS.sticker).toBe(sigOf(ALL_PAID_STICKER_IDS))
+  })
+
+  it('舊帳號(沒有 shopTabs、看過舊商城):只有主畫面頁亮,商城按鈕也亮', () => {
+    const d = computeDots(mk2({ shop: sigOf(ALL_PAID_STICKER_IDS), shopTabs: undefined }), TODAY)
+    expect(d.shopTabs).toEqual({ sticker: false, item: false, home: true })
+    expect(d.shop).toBe(true)
+  })
+
+  it('舊帳號但舊貼圖也沒看過 → 貼圖 + 主畫面都亮', () => {
+    const d = computeDots(mk2({ shop: 'old', shopTabs: undefined }), TODAY)
+    expect(d.shopTabs).toEqual({ sticker: true, item: false, home: true })
+  })
+
+  it('切到那一頁 → 那頁消;全部看過商城按鈕才消', () => {
+    let seen: Partial<Profile['seen']> = { shop: 'old', shopTabs: {} }
+    const apply = (patch: Record<string, unknown>) => {
+      const tabs = { ...(seen.shopTabs ?? {}) } as Record<string, string>
+      let shop = seen.shop
+      for (const [k, v] of Object.entries(patch)) {
+        if (k.startsWith('shopTabs/')) tabs[k.slice(9)] = v as string
+        else if (k === 'shop') shop = v as string
+      }
+      seen = { shop, shopTabs: tabs }
+    }
+    apply(seenTabPatch('home'))
+    let d = computeDots(mk2(seen), TODAY)
+    expect(d.shopTabs.home).toBe(false)
+    expect(d.shop).toBe(true) // 貼圖還沒看
+    apply(seenTabPatch('sticker'))
+    d = computeDots(mk2(seen), TODAY)
+    expect(d.shopTabs).toEqual({ sticker: false, item: false, home: false })
+    expect(d.shop).toBe(false)
+    expect(seen.shop).toBe(SHOP_TAB_SIGS.sticker) // 舊版 app 的紅點也跟著消
+  })
+
+  it('新帳號初始化 → 全部看過', () => {
+    const p = mk()
+    const d = computeDots({ ...p, seen: { ...p.seen, ...seenInitPatch(p), shopTabs: seenInitPatch(p).shopTabs as Profile['seen']['shopTabs'] } }, TODAY)
+    expect(d.shop).toBe(false)
+  })
+
+  it('NEW:上架當天起 14 天,第 15 天消失;newDays 0 不掛;還沒上架不掛', () => {
+    expect(isNewProduct('2026-12-18', '2026-12-18')).toBe(true)
+    expect(isNewProduct('2026-12-18', '2026-12-31')).toBe(true)
+    expect(isNewProduct('2026-12-18', '2027-01-01')).toBe(false) // 12/18 + 14 天
+    expect(isNewProduct('2026-12-18', '2026-12-17')).toBe(false)
+    expect(isNewProduct('2026-12-18', '2026-12-20', 0)).toBe(false)
+    expect(isNewProduct(undefined, '2026-12-20')).toBe(false)
+    expect(isNewProduct('2026-12-25', '2027-01-07', 7)).toBe(false)
+  })
+
+  it('頁籤 NEW:聖誕街頭上架期間主畫面頁有,貼圖 / 道具頁沒有', () => {
+    expect(tabHasNew('home', '2026-12-20')).toBe(true)
+    expect(tabHasNew('home', '2027-02-01')).toBe(false)
+    expect(tabHasNew('sticker', '2026-12-20')).toBe(false)
+    expect(tabHasNew('item', '2026-12-20')).toBe(false)
   })
 })

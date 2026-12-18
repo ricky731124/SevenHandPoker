@@ -3,8 +3,9 @@ import { useAppStore } from '../state/appStore'
 import { MUSIC_LOOPS } from './musicLoops'
 
 /**
- * 背景音樂(2026-12-04)。四首 Pixabay 曲子,由 scripts/build-music.mjs 剪成無縫循環段:
+ * 背景音樂(2026-12-04)。Pixabay 曲子,由 scripts/build-music.mjs 剪成無縫循環段:
  *   lobby       主畫面(對決以外的所有畫面)
+ *   lobby-xmas  「聖誕街頭」主題的主畫面曲(主題帶 music 且 settings.themeMusic 開著才換;2026-12-16)
  *   boss        主線關卡
  *   duel-night  休閒對決 21:00~05:00(雞尾酒酒吧風)
  *   duel-day    休閒對決 其他時段(輕快)
@@ -30,6 +31,7 @@ const TRACK_LEVEL: Record<MusicTrack, number> = {
   'duel-night': 0.45,
   lobby: 0.4,
   'duel-day': 0.4,
+  'lobby-xmas': 0.4, // 聖誕街頭主題的主畫面曲;12/16 先跟 lobby 一樣,等使用者實聽再調
 }
 const trackGain = (t: MusicTrack) => MUSIC_BASE * (TRACK_LEVEL[t] ?? 0.5)
 const FADE_IN_FIRST = 1.5 // 進遊戲第一次淡入(秒)
@@ -60,15 +62,27 @@ export function sceneFor(a: { screen: string; spectating: boolean; replaying: bo
   return 'lobby'
 }
 
+/** 主畫面主題的專屬曲(由 useMusicScene 依目前主題設定;null = 這個主題沒有) */
+let themeTrack: MusicTrack | null = null
+
+/** 主畫面放哪首:主題有專屬曲、而且玩家沒關「主題音樂」→ 主題曲;否則原本的 lobby */
+export function lobbyTrackFor(theme: string | null, themeMusicOn: boolean): MusicTrack {
+  return theme && themeMusicOn && MUSIC_LOOPS[theme] ? theme : 'lobby'
+}
+
+/** 主題預覽開著時主畫面改放的曲子(ThemePreview 設;null = 沒在預覽) */
+let previewTrack: MusicTrack | null = null
+
 export function trackForScene(scene: MusicScene, date = new Date()): MusicTrack {
   if (scene === 'boss') return 'boss'
   if (scene === 'duel') return duelTrackFor(date)
-  return 'lobby'
+  if (previewTrack) return previewTrack
+  return lobbyTrackFor(themeTrack, useAppStore.getState().settings.themeMusic)
 }
 
 // ---------------------------------------------------------------- 狀態
 let scene: MusicScene = 'lobby'
-let wanted: MusicTrack = 'lobby' // 目前場景要的曲子(進場那一刻決定,時段制不會在對局中途換)
+let wanted: MusicTrack = trackForScene('lobby') // 目前場景要的曲子(進場那一刻決定,時段制不會在對局中途換)
 let ended = false // 對決打完、勝負音效後淡出;換場或下一局開局才恢復
 let hidden = typeof document !== 'undefined' ? document.hidden : false
 let everStarted = false
@@ -303,7 +317,35 @@ async function sync() {
   // 首次淡入只算真的有聲音的那次;在暫停狀態建立的會在恢復時重建,重建那條才用首次淡入
   if (c.state === 'running') everStarted = true
   // 主畫面的曲子播起來之後,背景先抓這個時段的對決曲,觀戰 / 回放進場就不用等
-  if (track === 'lobby') setTimeout(() => preloadMusic(duelTrackFor()), 3000)
+  if (scene === 'lobby') setTimeout(() => preloadMusic(duelTrackFor()), 3000)
+}
+
+/** 主畫面主題或「主題音樂」開關變了 → 人在主畫面就交叉淡化換曲(在對局裡就等回主畫面再換) */
+function refreshLobby() {
+  if (scene !== 'lobby') return
+  const next = trackForScene('lobby')
+  if (next === wanted) return
+  wanted = next
+  void sync()
+}
+
+/** 目前主題的專屬曲(useMusicScene 呼叫;主題沒有就傳 null) */
+export function setThemeMusic(track: string | null): void {
+  const t = track && MUSIC_LOOPS[track] ? (track as MusicTrack) : null
+  if (t === themeTrack) return
+  themeTrack = t
+  refreshLobby()
+}
+
+/**
+ * 主題預覽:開著時主畫面試播這個主題的曲子(沒有專屬曲就是原本的 lobby;不管「主題音樂」開關),
+ * 關掉預覽傳 null → 換回原本該放的。音樂總開關關著就照樣不放。
+ */
+export function setMusicPreview(track: string | null): void {
+  const t = track ? (MUSIC_LOOPS[track] ? (track as MusicTrack) : 'lobby') : null
+  if (t === previewTrack) return
+  previewTrack = t
+  refreshLobby()
 }
 
 // ---------------------------------------------------------------- 對外 API
@@ -335,8 +377,13 @@ export function onMatchStart(): void {
 // 設定變動(音樂開關 / 音量)→ 跟著調
 let lastMusic = useAppStore.getState().settings.music
 let lastVol = useAppStore.getState().settings.musicVolume
+let lastThemeMusic = useAppStore.getState().settings.themeMusic
 useAppStore.subscribe((s) => {
-  const { music, musicVolume } = s.settings
+  const { music, musicVolume, themeMusic } = s.settings
+  if (themeMusic !== lastThemeMusic) {
+    lastThemeMusic = themeMusic
+    refreshLobby()
+  }
   if (music === lastMusic && musicVolume === lastVol) return
   lastMusic = music
   lastVol = musicVolume

@@ -74,6 +74,10 @@ export interface Profile {
     ach: Record<string, number>
     announce: string
     shop: string
+    /** 每個商城頁籤看過的商品簽名(12/18 起;紅點分頁籤記,見 state/shopCatalog.ts)。沒有 = 舊帳號,照 seenTabSig 轉換 */
+    shopTabs?: Partial<Record<'sticker' | 'item' | 'home', string>>
+    /** 看過「試用結束」提示的主題(每個主題只跳一次) */
+    trialEnd?: Record<string, true>
     daily: string
     /** 上次打開主線地圖時已開放的小關數(主線紅點:開新關且之前的都過完才亮)。0 = 還沒記。 */
     campaign: number
@@ -83,14 +87,19 @@ export interface Profile {
     avatars: Record<string, true>
     achievements: Record<string, number>
     emojis: Record<string, true>
+    /** 商城買的主畫面主題(themes.ts 的 id) */
+    themes?: Record<string, true>
   }
   /** fireCards:限定房「火力全開」上次自選的 2 張(2026-12-03 前存 5 張 → 讀的時候取前 2;跟特殊房的 specialCards 分開存,LIMITED-ROOM-SPEC §6) */
-  equipped: { avatar: string; achievements: string[]; specialCards: string[]; fireCards?: string[] }
+  /** theme:主畫面主題 id(沒設 = 預設咖啡廳;沒買的 id 由 themeStore 擋掉) */
+  equipped: { avatar: string; achievements: string[]; specialCards: string[]; fireCards?: string[]; theme?: string }
   stats: Record<string, number>
   /** 成就達成時間:achAt[famId][tier] = ms(2026-12 前達成的沒有 → 顯示「早期達成」)。 */
   achAt: Record<string, Record<string, number>>
   /** 成就獎勵已領到第幾階:achClaimed[famId] = tier。 */
   achClaimed: Record<string, number>
+  /** 主畫面主題免費試用:themeTrials[themeId] = 試用到期時間 ms(每個主題一次;state/themeTrial.ts) */
+  themeTrials?: Record<string, number>
 }
 
 let _db: Database | null = null
@@ -160,6 +169,8 @@ function normalize(raw: any): Profile {
       ach: typeof raw?.seen?.ach === 'object' && raw.seen.ach ? raw.seen.ach : {},
       announce: raw?.seen?.announce ?? '',
       shop: raw?.seen?.shop ?? '',
+      shopTabs: typeof raw?.seen?.shopTabs === 'object' && raw.seen.shopTabs ? raw.seen.shopTabs : {},
+      trialEnd: typeof raw?.seen?.trialEnd === 'object' && raw.seen.trialEnd ? raw.seen.trialEnd : {},
       daily: raw?.seen?.daily ?? '',
       campaign: raw?.seen?.campaign ?? 0,
     },
@@ -168,16 +179,19 @@ function normalize(raw: any): Profile {
       avatars: raw?.unlocked?.avatars ?? {},
       achievements: raw?.unlocked?.achievements ?? {},
       emojis: raw?.unlocked?.emojis ?? {},
+      themes: raw?.unlocked?.themes ?? {},
     },
     equipped: {
       avatar: raw?.equipped?.avatar ?? DEFAULT_AVATAR,
       achievements: raw?.equipped?.achievements ?? [],
       specialCards: raw?.equipped?.specialCards ?? [],
       fireCards: raw?.equipped?.fireCards ?? [],
+      theme: typeof raw?.equipped?.theme === 'string' ? raw.equipped.theme : undefined,
     },
     stats: raw?.stats ?? {},
     achAt: raw?.achAt ?? {},
     achClaimed: raw?.achClaimed ?? {},
+    themeTrials: typeof raw?.themeTrials === 'object' && raw.themeTrials ? raw.themeTrials : {},
   }
 }
 
@@ -438,6 +452,21 @@ export async function saveActiveSeries(uid: string, series: ActiveSeries | null)
 /** Buy a sticker: atomically deduct 鑽石 and unlock it. Caller pre-checks funds. */
 export async function buySticker(uid: string, id: string, cost: number): Promise<void> {
   await update(ref(db(), `users/${uid}`), { diamonds: increment(-cost), [`unlocked/emojis/${id}`]: true })
+}
+
+/** 買主畫面主題:一次扣鑽石 + 解鎖。Caller 先檢查錢夠、沒買過。 */
+export async function buyTheme(uid: string, id: string, cost: number): Promise<void> {
+  await update(ref(db(), `users/${uid}`), { diamonds: increment(-cost), [`unlocked/themes/${id}`]: true })
+}
+
+/** 開始免費試用主題:記到期時間 + 直接換上(同一次寫入)。 */
+export async function startThemeTrial(uid: string, id: string, until: number): Promise<void> {
+  await update(ref(db(), `users/${uid}`), { [`themeTrials/${id}`]: until, 'equipped/theme': id })
+}
+
+/** 換主畫面主題(equipped.theme)。 */
+export async function setTheme(uid: string, id: string): Promise<void> {
+  await update(ref(db(), `users/${uid}/equipped`), { theme: id })
 }
 
 export async function writeMatchRecord(

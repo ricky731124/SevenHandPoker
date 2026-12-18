@@ -2,6 +2,8 @@ import { useState } from 'react'
 import Modal from './Modal'
 import { ANNOUNCEMENTS } from '../announcements'
 import { sfx } from '../../audio/sfx'
+import { ThemeOffer } from './ThemeShop'
+import { getTheme, type Theme } from '../theme/themes'
 import './AccountButton.css'
 
 /**
@@ -12,11 +14,15 @@ import './AccountButton.css'
 export default function AnnouncementModal({ open, onClose, scrimClass }: { open: boolean; onClose: () => void; scrimClass?: string }) {
   // Accordion: which dated entry is open (single-open; -1 = all collapsed). 每次打開都回到第一筆。
   const [idx, setIdx] = useState(0)
+  // 公告裡的〔搶先看〕→ 主題全螢幕預覽(蓋在公告上面,關掉回到公告)
+  const [peek, setPeek] = useState<Theme | null>(null)
   const close = () => {
     onClose()
     setIdx(0)
   }
   return (
+    <>
+    <ThemeOffer theme={peek} onClose={() => setPeek(null)} />
     <Modal open={open} onClose={close} onBack={close} title={<><span className="announce-title-ico">📢</span> 更新公告</>} width={560} panelClass="modal__panel--announce" scrimClass={scrimClass}>
       <div className="announce">
         {ANNOUNCEMENTS.map((a, i) => {
@@ -29,7 +35,18 @@ export default function AnnouncementModal({ open, onClose, scrimClass }: { open:
               </button>
               {isOpen && (
                 <ol className="announce__list">
-                  {a.items.map((it, k) => <li key={k}>{it}</li>)}
+                  {a.items.map((it, k) =>
+                    typeof it === 'string' ? (
+                      <li key={k}>{it}</li>
+                    ) : (
+                      <li key={k}>
+                        {it.text}
+                        <button type="button" className="announce__peek" onClick={() => { sfx.click(); setPeek(getTheme(it.previewTheme)) }}>
+                          {it.label ?? '搶先看'} ›
+                        </button>
+                      </li>
+                    ),
+                  )}
                 </ol>
               )}
             </div>
@@ -46,5 +63,6 @@ export default function AnnouncementModal({ open, onClose, scrimClass }: { open:
         </div>
       </div>
     </Modal>
+    </>
   )
 }

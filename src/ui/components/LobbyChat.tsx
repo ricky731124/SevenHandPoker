@@ -42,6 +42,7 @@ function runCta(c: Cta) {
     case 'loadout': app.openPersonalize('cards'); return    // 直接落在「牌組/預設特殊牌」頁
     case 'achvShow': app.openPersonalize('achievements'); return // 直接落在「成就」頁
     case 'shop': app.openShop(); return                     // 商城彈窗
+    case 'themes': app.openShop('home'); return             // 商城「主畫面」頁
     case 'daily': app.openDaily(); return                   // 每日任務彈窗
     case 'replays': app.openReplays(); return               // 賽事回放彈窗
     case 'leaderboard': app.go('leaderboard'); return

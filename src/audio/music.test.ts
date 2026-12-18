@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duelTrackFor, sceneFor, trackForScene } from './music'
+import { duelTrackFor, lobbyTrackFor, sceneFor, setMusicPreview, setThemeMusic, trackForScene } from './music'
 import { MUSIC_LOOPS } from './musicLoops'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 4, h, m)
@@ -38,9 +38,41 @@ describe('背景音樂:畫面 → 場景', () => {
   })
 })
 
+describe('背景音樂:主題曲', () => {
+  it('主題有曲子且開著才換,其他情況都是原本的 lobby', () => {
+    expect(lobbyTrackFor('lobby-xmas', true)).toBe('lobby-xmas')
+    expect(lobbyTrackFor('lobby-xmas', false)).toBe('lobby')
+    expect(lobbyTrackFor(null, true)).toBe('lobby')
+    expect(lobbyTrackFor('no-such-track', true)).toBe('lobby')
+  })
+  it('主題曲只換主畫面,對決 / 主線不受影響', () => {
+    setThemeMusic('lobby-xmas')
+    expect(trackForScene('lobby', at(23))).toBe('lobby-xmas')
+    expect(trackForScene('boss', at(23))).toBe('boss')
+    expect(trackForScene('duel', at(23))).toBe('duel-night')
+    setThemeMusic(null)
+    expect(trackForScene('lobby', at(23))).toBe('lobby')
+  })
+  it('主題預覽:開著時主畫面試播預覽主題的曲子,關掉換回原本的', () => {
+    setThemeMusic('lobby-xmas') // 目前用聖誕街頭
+    setMusicPreview('lobby') // 預覽沒有專屬曲的主題 → 原本那首
+    expect(trackForScene('lobby', at(23))).toBe('lobby')
+    expect(trackForScene('duel', at(23))).toBe('duel-night')
+    setMusicPreview(null)
+    expect(trackForScene('lobby', at(23))).toBe('lobby-xmas')
+    setThemeMusic(null)
+    setMusicPreview('lobby-xmas') // 預覽聖誕街頭
+    expect(trackForScene('lobby', at(23))).toBe('lobby-xmas')
+    setMusicPreview('no-such-track')
+    expect(trackForScene('lobby', at(23))).toBe('lobby')
+    setMusicPreview(null)
+    expect(trackForScene('lobby', at(23))).toBe('lobby')
+  })
+})
+
 describe('循環點資料', () => {
-  it('四首都在,循環段長度合理', () => {
-    for (const t of ['lobby', 'boss', 'duel-night', 'duel-day']) {
+  it('每首都在,循環段長度合理', () => {
+    for (const t of ['lobby', 'boss', 'duel-night', 'duel-day', 'lobby-xmas']) {
       const l = MUSIC_LOOPS[t]
       expect(l).toBeTruthy()
       expect(l.loopStart).toBeCloseTo(0.5, 3)
